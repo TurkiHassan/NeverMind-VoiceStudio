@@ -1,0 +1,93 @@
+{
+  "default_voice": "clartts_calm",
+  "voices": {
+    "clartts_calm": {
+      "label": "ClArTTS Calm Documentary (Public Domain)",
+      "commercial_safe": true,
+      "license": "Public Domain (LibriVox / MBZUAI ClArTTS)",
+      "ref_audio": "references/clartts_msa_1.wav",
+      "ref_text": "references/clartts_msa_1.txt",
+      "style_keywords": [
+        "هادئ",
+        "وثائقي",
+        "عميق",
+        "رزين",
+        "تعليمي",
+        "شرح",
+        "قصصي",
+        "دافئ",
+        "فخم",
+        "calm",
+        "documentary",
+        "deep",
+        "warm",
+        "educational",
+        "clartts"
+      ],
+      "neural_speed": 0.88,
+      "post_atempo": 1.0,
+      "sentence_pause_ms": 680,
+      "clause_pause_ms": 320,
+      "paragraph_pause_ms": 950,
+      "max_words": 15,
+      "notes": "Calm deep MSA baritone. Best stability and zero word drops. Public Domain reference clip."
+    },
+    "habibi_broadcast": {
+      "label": "Habibi Broadcast Male",
+      "commercial_safe": false,
+      "license": "Reference sample from SWivid/Habibi-TTS (Apache 2.0 repo; non-commercial use under this project)",
+      "ref_audio": "references/habibi_msa.wav",
+      "ref_text": "references/habibi_msa.txt",
+      "style_keywords": [
+        "إعلامي",
+        "حيوي",
+        "حماسي",
+        "إعلاني",
+        "برومو",
+        "نشرة",
+        "مذيع",
+        "تقديمي",
+        "عصري",
+        "حبيبي",
+        "broadcast",
+        "energetic",
+        "promo",
+        "news",
+        "dynamic",
+        "habibi"
+      ],
+      "neural_speed": 0.78,
+      "post_atempo": 1.0,
+      "sentence_pause_ms": 650,
+      "clause_pause_ms": 300,
+      "paragraph_pause_ms": 900,
+      "max_words": 12,
+      "notes": "Energetic news/promo-style MSA reference. Uses shorter segments (<=12 words) and lower neural speed (0.78) for crisp delivery."
+    },
+    "cv_female_calm": {
+      "label": "Common Voice Female Calm (CC0)",
+      "commercial_safe": true,
+      "license": "CC0 1.0 (Mozilla Common Voice Arabic 17.0, clips common_voice_ar_24101230 + 24156279)",
+      "ref_audio": "references/cv_female_msa_2.wav",
+      "ref_text": "references/cv_female_msa_2.txt",
+      "style_keywords": [
+        "نسائي",
+        "أنثوي",
+        "هادئ",
+        "تعليمي",
+        "ناعم",
+        "female",
+        "woman",
+        "soft",
+        "calm"
+      ],
+      "neural_speed": 0.88,
+      "post_atempo": 1.0,
+      "sentence_pause_ms": 650,
+      "clause_pause_ms": 300,
+      "paragraph_pause_ms": 900,
+      "max_words": 14,
+      "notes": "Young adult female MSA reader (CC0 1.0). Pacing defaults copied from clartts_calm; tune speed/pauses on first test."
+    }
+  }
+}

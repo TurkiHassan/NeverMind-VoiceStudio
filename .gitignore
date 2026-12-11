@@ -1,0 +1,40 @@
+# OS & editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+.vscode/
+.idea/
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.uv/
+
+# Secrets & local environment files
+.env
+.env.*
+*.pem
+*.key
+*credentials*.json
+*secret*
+
+# Local runtime outputs, personal projects, experiments & internal logs
+projects/
+experiments/
+docs/war-room/
+docs/voice-studio-conversation.md
+docs/superpowers/
+*.log
+.agy_*.txt
+*.tar.gz
+
+# Reference audio not redistributed in the public repo (kept local only)
+references/asc_msa_1.wav
+references/asc_msa_1.txt
+references/cv_female_msa_3.wav
+references/cv_female_msa_3.txt

@@ -1,0 +1,83 @@
+NeverMind-VoiceStudio Non-Commercial License (Version 1.0)
+Copyright (c) 2026 Turki (@nevermind_turki)
+Contact for Commercial Licensing: https://x.com/nevermind_turki
+
+===============================================================================
+ARABIC SUMMARY (ملخص الترخيص بالعربية)
+===============================================================================
+يُصرَّح باستخدام هذا المشروع (الكود، السكربتات، المهارات، الوثائق، والقوالب)
+ونسخه وتعديله للأغراض الشخصية والتعليمية والبحثية غير التجارية فقط، شريطة
+الاحتفاظ بإشعار حقوق النشر وهذا الترخيص.
+
+يُمنع منعاً باتاً استخدام هذا المشروع أو أي جزء منه أو مشتقاته بأي شكل
+تجاري — سواء بشكل مباشر أو غير مباشر — بما في ذلك على سبيل المثال لا الحصر:
+- إنتاج محتوى أو تعليق صوتي لعملاء مدفوعين أو وكالات أو شركات.
+- استخدامه في قنوات أو منصات أو محتوى مُحقِّق للدخل (Monetized) أو حملات إعلانية.
+- دمجه في منتجات أو تطبيقات أو خدمات سحابية (SaaS) أو واجهات برمجية (API) مدفوعة أو مموّلة تجارياً.
+- تقديم خدمات استضافة أو تدريب أو استشارات تجارية قائمة عليه.
+
+لا يُسمح بأي استخدام تجاري مباشر أو غير مباشر إلا بعد التواصل الشخصي مع المؤلف
+وأخذ موافقة خطية شخصية مسبقة منه عبر حسابه في منصة X:
+https://x.com/nevermind_turki
+
+(في حال وجود أي تعارض في التفسير، يُعتد بالنص الإنجليزي الكامل أدناه.)
+
+===============================================================================
+FULL LICENSE TERMS (ENGLISH)
+===============================================================================
+
+1. DEFINITIONS
+   - "Software" means the source code, scripts, notebooks, agent instructions,
+     skills, prompts, documentation, and original assets in this repository
+     ("NeverMind-VoiceStudio"), excluding third-party components listed in
+     THIRD_PARTY_NOTICES.md.
+   - "Author" means Turki (https://x.com/nevermind_turki).
+   - "Non-Commercial Purpose" means personal, private, academic, educational,
+     or non-profit research use that is NOT primarily intended for, directed
+     toward, or resulting in commercial advantage, monetary compensation,
+     revenue generation, or business promotion — whether directly or indirectly.
+   - "Commercial Use" means ANY direct or indirect use of the Software or its
+     outputs in connection with a business, paid service, client work, agency,
+     monetized channel/media, advertising, marketing, commercial product, SaaS,
+     API, internal commercial operations, or any other activity intended to
+     generate revenue, profit, or commercial benefit.
+
+2. GRANT OF NON-COMMERCIAL LICENSE
+   Subject to the terms and conditions of this License, the Author hereby
+   grants you a worldwide, non-exclusive, royalty-free, revocable license to
+   use, copy, modify, and share the Software solely for Non-Commercial Purposes,
+   provided that:
+   (a) You retain this copyright notice, this License file, and
+       THIRD_PARTY_NOTICES.md in all copies or substantial portions of the
+       Software; and
+   (b) Any modified or redistributed version clearly states what was changed
+       and remains subject to this exact Non-Commercial restriction.
+
+3. STRICT PROHIBITION OF DIRECT OR INDIRECT COMMERCIAL USE
+   You may NOT use, reproduce, modify, host, integrate, distribute, or exploit
+   the Software (or any derivative work thereof) for any Commercial Use —
+   directly or indirectly — without first contacting the Author personally and
+   obtaining explicit, prior written permission from the Author.
+
+   To request a personal commercial license or written approval, contact the
+   Author directly on X:
+   https://x.com/nevermind_turki
+
+4. THIRD-PARTY COMPONENTS
+   This repository interacts with or includes third-party open-source software,
+   models, and public-domain/CC0 reference audio clips listed in
+   THIRD_PARTY_NOTICES.md. Those third-party components remain governed by
+   their own respective licenses. Nothing in this License restricts your rights
+   under those third-party licenses independently of this Software.
+
+5. TERMINATION
+   Any violation of Section 2 or Section 3 automatically terminates your rights
+   under this License.
+
+6. DISCLAIMER OF WARRANTY & LIMITATION OF LIABILITY
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY, WHETHER IN AN
+   ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM, OUT OF, OR IN
+   CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
