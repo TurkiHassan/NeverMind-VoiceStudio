@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Prepare and segment an Arabic MSA script for Habibi-TTS Specialized MSA.
+"""Prepare and segment an Arabic MSA script for NeverMind-VoiceStudio.
 
-Applies empirically verified rules:
-- Strips Arabic diacritics and tatweel (Habibi Specialized MSA performs best on raw MSA text).
-- Strips problematic punctuation (Arabic semicolon `؛`, em/en dashes `—`/`–`).
-- Splits into 8-15 word segments respecting sentence and clause boundaries.
-- Flags bare numbers, Latin tokens, or overly long segments for editorial cleanup before rendering.
+Supports two standalone engine paths:
+1. `--engine habibi` (default): Habibi-TTS Specialized MSA
+   - Strips Arabic diacritics and tatweel (Habibi performs best on raw undiacritized MSA).
+   - Strips problematic punctuation (`؛`, `;`, `—`, `–`).
+   - Splits into 8-15 word segments respecting sentence and clause boundaries.
+2. `--engine phonon`: Gradium Phonon 40M Arabic (`gradium/phonon-40m-ar`)
+   - Preserves targeted Arabic diacritics (Phonon obeys diacritics natively).
+   - Automatically strips harakat from the final letter before pause punctuation (waqf-aware).
+   - Groups sentences into longer breath units (default up to 60 words) for fluid prosody.
 """
 
 from __future__ import annotations
@@ -20,29 +24,64 @@ ROOT = Path(__file__).resolve().parent.parent
 VOICES_PATH = ROOT / "voices.json"
 
 DIACRITICS_RE = re.compile(r"[\u064b-\u065f\u0670\u0640]")
+TATWEEL_RE = re.compile(r"\u0640")
+# Strip harakat/tanween/sukun attached to the final Arabic letter immediately before pause punctuation or EOS
+WAQF_DIACRITICS_RE = re.compile(r"([\u0621-\u064A\u0671])[\u064b-\u0652\u0670]+(?=\s*(?:[.،؟!]|$))")
 DIGITS_RE = re.compile(r"[0-9\u0660-\u0669]+")
 LATIN_RE = re.compile(r"[A-Za-z]+")
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.؟!])\s+")
 
 
-def load_voice(voice_id: str | None) -> tuple[str, dict]:
+def load_voice(voice_id: str | None, engine: str | None = None) -> tuple[str, dict]:
     data = json.loads(VOICES_PATH.read_text(encoding="utf-8"))
-    vid = voice_id or data["default_voice"]
+    if voice_id:
+        vid = voice_id
+    elif engine == "phonon":
+        vid = data.get("default_phonon_voice", "phonon_default")
+    else:
+        vid = data["default_voice"]
     if vid not in data["voices"]:
         available = ", ".join(sorted(data["voices"].keys()))
         raise SystemExit(f"Unknown voice '{vid}'. Available: {available}")
     return vid, data["voices"][vid]
 
 
-def clean_text(raw: str) -> tuple[str, list[str]]:
+def resolve_engine(engine_arg: str | None, voice_cfg: dict) -> str:
+    voice_engine = voice_cfg.get("engine", "habibi")
+    if engine_arg is None:
+        return voice_engine
+    if engine_arg != voice_engine:
+        raise SystemExit(
+            f"Engine/voice mismatch: --engine '{engine_arg}' cannot be used with voice "
+            f"'{voice_cfg.get('label', '?')}' (engine='{voice_engine}')."
+        )
+    return engine_arg
+
+
+def strip_waqf_diacritics(text: str) -> str:
+    """Remove final-letter harakat/tanween directly before pause punctuation or end of text."""
+    return WAQF_DIACRITICS_RE.sub(r"\1", text)
+
+
+def clean_text(raw: str, engine: str = "habibi") -> tuple[str, list[str]]:
     warnings: list[str] = []
     text = raw.replace("\r\n", "\n").replace("\r", "\n")
 
-    if DIACRITICS_RE.search(text):
-        warnings.append(
-            "Removed Arabic diacritics/tatweel (Habibi Specialized MSA performs best on raw undiacritized text)."
-        )
-        text = DIACRITICS_RE.sub("", text)
+    if engine == "habibi":
+        if DIACRITICS_RE.search(text):
+            warnings.append(
+                "Removed Arabic diacritics/tatweel (Habibi Specialized MSA performs best on raw undiacritized text)."
+            )
+            text = DIACRITICS_RE.sub("", text)
+    else:
+        if TATWEEL_RE.search(text):
+            text = TATWEEL_RE.sub("", text)
+        stripped = strip_waqf_diacritics(text)
+        if stripped != text:
+            warnings.append(
+                "Stripped final harakat before pause punctuation (waqf-aware mode for natural Phonon pauses)."
+            )
+            text = stripped
 
     if any(ch in text for ch in ("؛", ";", "—", "–")):
         warnings.append(
@@ -68,7 +107,6 @@ def split_clause_chunks(sentence: str, max_words: int) -> list[tuple[str, str]]:
     if len(words) <= max_words:
         return [(sentence, "sentence")]
 
-    # First try splitting on Arabic comma `،`
     parts = [p.strip() for p in sentence.split("،") if p.strip()]
     chunks: list[str] = []
     buf = ""
@@ -85,14 +123,12 @@ def split_clause_chunks(sentence: str, max_words: int) -> list[tuple[str, str]]:
     if buf:
         chunks.append(buf)
 
-    # If any chunk still exceeds max_words, split safely on conjunction boundaries or midpoint
     final_chunks: list[str] = []
     for chunk in chunks:
         cwords = chunk.split()
         if len(cwords) <= max_words:
             final_chunks.append(chunk)
             continue
-        # Walk and cut near max_words preferring natural conjunctions
         conj = {"و", "بل", "لكن", "أو", "ثم", "حيث", "بينما", "عندما", "لأن", "التي", "الذي"}
         start = 0
         while start < len(cwords):
@@ -116,28 +152,101 @@ def split_clause_chunks(sentence: str, max_words: int) -> list[tuple[str, str]]:
     return result
 
 
+def group_breath_units(sentences: list[str], max_words: int) -> list[str]:
+    """Pack full sentences into breath units up to max_words (used by Phonon)."""
+    units: list[str] = []
+    buf = ""
+    for sent in sentences:
+        if not buf:
+            buf = sent
+        elif len((buf + " " + sent).split()) <= max_words:
+            buf = f"{buf} {sent}"
+        else:
+            units.append(buf)
+            buf = sent
+    if buf:
+        units.append(buf)
+    return units
+
+
 def build_plan(
     text: str,
     voice_id: str,
     voice_cfg: dict,
     max_words_override: int | None = None,
     speed_override: float | None = None,
+    engine: str = "habibi",
 ) -> dict:
-    cleaned, warnings = clean_text(text)
+    engine = resolve_engine(engine, voice_cfg)
+    cleaned, warnings = clean_text(text, engine=engine)
     max_words = max_words_override or int(voice_cfg["max_words"])
-    speed = speed_override if speed_override is not None else float(voice_cfg["neural_speed"])
 
     paragraphs = [p for p in cleaned.split("\n\n") if p.strip()]
     segments = []
     seg_idx = 1
 
+    if engine == "phonon":
+        duration_delta = speed_override if speed_override is not None else float(voice_cfg.get("duration_delta", 0.0))
+        for p_idx, para in enumerate(paragraphs):
+            raw_sentences = [s.strip() for s in SENTENCE_SPLIT_RE.split(para) if s.strip()]
+            norm_sents = [s if s[-1] in ".؟!" else f"{s}." for s in raw_sentences]
+            units = group_breath_units(norm_sents, max_words)
+            is_last_para = p_idx == len(paragraphs) - 1
+            for u_idx, unit_text in enumerate(units):
+                is_last_unit = u_idx == len(units) - 1
+                unit_text = strip_waqf_diacritics(unit_text)
+                if is_last_unit and is_last_para:
+                    pause_ms = 0
+                elif is_last_unit:
+                    pause_ms = int(voice_cfg.get("paragraph_pause_ms", 650))
+                else:
+                    pause_ms = int(voice_cfg.get("sentence_pause_ms", 450))
+
+                seg_warnings: list[str] = []
+                if DIGITS_RE.search(unit_text):
+                    seg_warnings.append(
+                        "Contains digits — Phonon reads digits natively in modern Arabic, but spelling them out gives strict classical MSA grammar."
+                    )
+                if LATIN_RE.search(unit_text):
+                    seg_warnings.append("Contains Latin characters — transliterate into Arabic letters.")
+                wc = len(unit_text.split())
+
+                segments.append(
+                    {
+                        "id": f"s{seg_idx}",
+                        "text": unit_text,
+                        "word_count": wc,
+                        "boundary": "paragraph" if is_last_unit else "sentence",
+                        "pause_after_ms": pause_ms,
+                        "duration_delta": duration_delta,
+                        "gold": "",
+                        "accept": [],
+                        "warnings": seg_warnings,
+                    }
+                )
+                seg_idx += 1
+
+        return {
+            "engine": "phonon-40m-ar",
+            "model_id": "gradium/phonon-40m-ar",
+            "voice_id": voice_id,
+            "phonon_voice": voice_cfg["phonon_voice"],
+            "voice_label": voice_cfg["label"],
+            "commercial_safe": voice_cfg["commercial_safe"],
+            "duration_delta": duration_delta,
+            "post_atempo": 1.0,
+            "global_warnings": warnings,
+            "segments": segments,
+        }
+
+    # Habibi-TTS Specialized MSA path (100% preserved)
+    speed = speed_override if speed_override is not None else float(voice_cfg["neural_speed"])
     for p_idx, para in enumerate(paragraphs):
         raw_sentences = [s.strip() for s in SENTENCE_SPLIT_RE.split(para) if s.strip()]
         for s_idx, sent in enumerate(raw_sentences):
             is_last_sent_in_para = s_idx == len(raw_sentences) - 1
             is_last_para = p_idx == len(paragraphs) - 1
 
-            # Ensure sentence ends with clean punctuation for natural falling/rising intonation
             if sent[-1] not in ".؟!":
                 sent = sent + "."
 
@@ -153,7 +262,7 @@ def build_plan(
                 else:
                     pause_ms = int(voice_cfg["clause_pause_ms"])
 
-                seg_warnings: list[str] = []
+                seg_warnings = []
                 if DIGITS_RE.search(chunk_text):
                     seg_warnings.append("Contains bare digits — spell numbers out in Arabic MSA words.")
                 if LATIN_RE.search(chunk_text):
@@ -170,8 +279,8 @@ def build_plan(
                         "boundary": boundary_kind,
                         "pause_after_ms": pause_ms,
                         "speed": speed,
-                        "gold": "",  # fully diacritized ruler for the ear (written by the agent, reviewed by the user)
-                        "accept": [],  # alternative correct readings the ear must not flag, e.g. "جُمْعَةٍ"
+                        "gold": "",
+                        "accept": [],
                         "warnings": seg_warnings,
                     }
                 )
@@ -201,9 +310,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Prepare Arabic MSA script into VoiceStudio plan.json")
     parser.add_argument("input", nargs="?", help="Path to UTF-8 Arabic text file (or '-' for stdin)")
     parser.add_argument("-o", "--output", required=True, help="Output plan.json path")
-    parser.add_argument("-v", "--voice", default=None, help="Voice ID from voices.json (default: from voices.json)")
+    parser.add_argument(
+        "-e",
+        "--engine",
+        choices=["habibi", "phonon"],
+        default=None,
+        help="TTS engine path: 'phonon' (local fast, waqf-targeted diacritics) or 'habibi' (default unless a phonon_* voice is chosen)",
+    )
+    parser.add_argument("-v", "--voice", default=None, help="Voice ID from voices.json")
     parser.add_argument("--max-words", type=int, default=None, help="Override max words per segment")
-    parser.add_argument("--speed", type=float, default=None, help="Override neural TTS speed")
+    parser.add_argument("--speed", type=float, default=None, help="Override Habibi neural speed or Phonon duration_delta")
     args = parser.parse_args()
 
     if not args.input or args.input == "-":
@@ -214,14 +330,20 @@ def main() -> None:
     if not raw.strip():
         raise SystemExit("Input script is empty.")
 
-    voice_id, voice_cfg = load_voice(args.voice)
-    plan = build_plan(raw, voice_id, voice_cfg, args.max_words, args.speed)
+    voice_id, voice_cfg = load_voice(args.voice, engine=args.engine)
+    engine = resolve_engine(args.engine, voice_cfg)
+    plan = build_plan(raw, voice_id, voice_cfg, args.max_words, args.speed, engine=engine)
 
     out_path = Path(args.output)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    print(f"Created plan: {out_path} ({len(plan['segments'])} segments, voice={voice_id}, speed={plan['default_speed']})")
+    pace_desc = (
+        f"duration_delta={plan['duration_delta']}"
+        if engine == "phonon"
+        else f"speed={plan['default_speed']}"
+    )
+    print(f"Created plan: {out_path} ({len(plan['segments'])} segments, engine={plan['engine']}, voice={voice_id}, {pace_desc})")
     if not plan["commercial_safe"]:
         print(f"  [NOTICE] Voice '{voice_id}' is marked non-commercial ({voice_cfg['license']}).")
     for w in plan["global_warnings"]:

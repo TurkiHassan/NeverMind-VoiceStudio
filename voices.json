@@ -1,7 +1,9 @@
 {
   "default_voice": "clartts_calm",
+  "default_phonon_voice": "phonon_default",
   "voices": {
     "clartts_calm": {
+      "engine": "habibi",
       "label": "ClArTTS Calm Documentary (Public Domain)",
       "commercial_safe": true,
       "license": "Public Domain (LibriVox / MBZUAI ClArTTS)",
@@ -33,6 +35,7 @@
       "notes": "Calm deep MSA baritone. Best stability and zero word drops. Public Domain reference clip."
     },
     "habibi_broadcast": {
+      "engine": "habibi",
       "label": "Habibi Broadcast Male",
       "commercial_safe": false,
       "license": "Reference sample from SWivid/Habibi-TTS (Apache 2.0 repo; non-commercial use under this project)",
@@ -65,6 +68,7 @@
       "notes": "Energetic news/promo-style MSA reference. Uses shorter segments (<=12 words) and lower neural speed (0.78) for crisp delivery."
     },
     "cv_female_calm": {
+      "engine": "habibi",
       "label": "Common Voice Female Calm (CC0)",
       "commercial_safe": true,
       "license": "CC0 1.0 (Mozilla Common Voice Arabic 17.0, clips common_voice_ar_24101230 + 24156279)",
@@ -88,6 +92,160 @@
       "paragraph_pause_ms": 900,
       "max_words": 14,
       "notes": "Young adult female MSA reader (CC0 1.0). Pacing defaults copied from clartts_calm; tune speed/pauses on first test."
+    },
+    "phonon_default": {
+      "engine": "phonon",
+      "phonon_voice": "default",
+      "label": "Phonon Default Formal MSA Male (CC BY-NC 4.0)",
+      "commercial_safe": false,
+      "license": "CC BY-NC 4.0 (gradium/phonon-40m-ar — non-commercial only)",
+      "duration_delta": 0.0,
+      "sentence_pause_ms": 450,
+      "clause_pause_ms": 220,
+      "paragraph_pause_ms": 650,
+      "max_words": 60,
+      "style_keywords": [
+        "فنون",
+        "phonon",
+        "إذاعي",
+        "رسمي",
+        "فصحى",
+        "وثائقي",
+        "أخبار",
+        "تقرير",
+        "محلي",
+        "formal",
+        "news",
+        "documentary"
+      ],
+      "notes": "Bundled default voice in gradium/phonon-40m-ar. Crisp broadcast MSA, best i'rab accuracy with waqf-aware targeted diacritics."
+    },
+    "phonon_bilal": {
+      "engine": "phonon",
+      "phonon_voice": "Bilal",
+      "label": "Phonon Bilal Warm MSA Male (CC BY-NC 4.0)",
+      "commercial_safe": false,
+      "license": "CC BY-NC 4.0 (gradium/phonon-40m-ar + gradium/phonon-voices)",
+      "duration_delta": 0.0,
+      "sentence_pause_ms": 450,
+      "clause_pause_ms": 220,
+      "paragraph_pause_ms": 650,
+      "max_words": 60,
+      "style_keywords": [
+        "بلال",
+        "bilal",
+        "بودكاست",
+        "شرح",
+        "دافئ",
+        "تعليمي",
+        "podcast",
+        "warm"
+      ],
+      "notes": "Warm, polite middle-aged male MSA voice from gradium/phonon-voices."
+    },
+    "phonon_zainab": {
+      "engine": "phonon",
+      "phonon_voice": "Zainab",
+      "label": "Phonon Zainab Calm Female MSA (CC BY-NC 4.0)",
+      "commercial_safe": false,
+      "license": "CC BY-NC 4.0 (gradium/phonon-40m-ar + gradium/phonon-voices)",
+      "duration_delta": 0.0,
+      "sentence_pause_ms": 450,
+      "clause_pause_ms": 220,
+      "paragraph_pause_ms": 650,
+      "max_words": 60,
+      "style_keywords": [
+        "زينب",
+        "zainab",
+        "نسائي",
+        "هادئ",
+        "رصين",
+        "female",
+        "calm"
+      ],
+      "notes": "Dark, composed female voice; shifts into crisp formal MSA when fed targeted diacritics."
+    },
+    "phonon_ammar": {
+      "engine": "phonon",
+      "phonon_voice": "Ammar",
+      "label": "Phonon Ammar Conversational Male (CC BY-NC 4.0)",
+      "commercial_safe": false,
+      "license": "CC BY-NC 4.0 (gradium/phonon-40m-ar + gradium/phonon-voices)",
+      "duration_delta": 0.0,
+      "sentence_pause_ms": 450,
+      "clause_pause_ms": 220,
+      "paragraph_pause_ms": 650,
+      "max_words": 60,
+      "style_keywords": [
+        "عمار",
+        "ammar",
+        "محادثة",
+        "خليجي",
+        "دعم",
+        "conversational"
+      ],
+      "notes": "Warm conversational male voice suited for assistants and customer-service style."
+    },
+    "phonon_suhaib": {
+      "engine": "phonon",
+      "phonon_voice": "Suhaib",
+      "label": "Phonon Suhaib Textured Male (CC BY-NC 4.0)",
+      "commercial_safe": false,
+      "license": "CC BY-NC 4.0 (gradium/phonon-40m-ar + gradium/phonon-voices)",
+      "duration_delta": 0.0,
+      "sentence_pause_ms": 450,
+      "clause_pause_ms": 220,
+      "paragraph_pause_ms": 650,
+      "max_words": 60,
+      "style_keywords": [
+        "صهيب",
+        "suhaib",
+        "خشن",
+        "رخيم",
+        "textured"
+      ],
+      "notes": "Textured, slightly rough warm male voice."
+    },
+    "phonon_asma": {
+      "engine": "phonon",
+      "phonon_voice": "Asma",
+      "label": "Phonon Asma Bright Female (CC BY-NC 4.0)",
+      "commercial_safe": false,
+      "license": "CC BY-NC 4.0 (gradium/phonon-40m-ar + gradium/phonon-voices)",
+      "duration_delta": 0.0,
+      "sentence_pause_ms": 450,
+      "clause_pause_ms": 220,
+      "paragraph_pause_ms": 650,
+      "max_words": 60,
+      "style_keywords": [
+        "أسماء",
+        "asma",
+        "مشرق",
+        "ودود",
+        "شبابي",
+        "bright"
+      ],
+      "notes": "Bright, friendly young adult female voice."
+    },
+    "phonon_tala": {
+      "engine": "phonon",
+      "phonon_voice": "Tala",
+      "label": "Phonon Tala Low-Pitch Female (CC BY-NC 4.0)",
+      "commercial_safe": false,
+      "license": "CC BY-NC 4.0 (gradium/phonon-40m-ar + gradium/phonon-voices)",
+      "duration_delta": 0.0,
+      "sentence_pause_ms": 450,
+      "clause_pause_ms": 220,
+      "paragraph_pause_ms": 650,
+      "max_words": 60,
+      "style_keywords": [
+        "تالا",
+        "tala",
+        "ناعم",
+        "منخفض",
+        "husky"
+      ],
+      "notes": "Slightly husky lower-pitch steady female voice."
     }
   }
 }
