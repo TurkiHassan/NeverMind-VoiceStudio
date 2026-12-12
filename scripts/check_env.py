@@ -190,6 +190,52 @@ def check_local_venv() -> dict:
         return {"exists": True, "python": str(py), "packages": {}, "torch_cuda": False, "torch_mps": False}
 
 
+def check_phonon_venv(root: Path = ROOT) -> dict:
+    system = platform.system()
+    venv_dir = root / ".venv-phonon"
+    py = venv_dir / ("Scripts/python.exe" if system == "Windows" else "bin/python")
+    if not py.is_file():
+        return {"exists": False, "python": None, "packages": {}, "devices": []}
+
+    probe_code = (
+        "import importlib.util, json\n"
+        "pkgs = ['ptts', 'huggingface_hub', 'soundfile', 'numpy']\n"
+        "found = {p: (importlib.util.find_spec(p) is not None) for p in pkgs}\n"
+        "devices = []\n"
+        "if found['ptts']:\n"
+        "  import ptts\n"
+        "  devices = list(ptts.available_devices())\n"
+        "print(json.dumps({'packages': found, 'devices': devices}))\n"
+    )
+    try:
+        out = subprocess.check_output(
+            [str(py), "-c", probe_code],
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+        info = json.loads(out)
+        return {"exists": True, "python": str(py), **info}
+    except Exception:
+        return {"exists": True, "python": str(py), "packages": {}, "devices": []}
+
+
+def check_hf_auth() -> dict:
+    """Check whether Hugging Face credentials appear configured without reading secret contents."""
+    if os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN"):
+        return {"logged_in": True, "source": "env"}
+    hf_home = Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface"))
+    token_file = hf_home / "token"
+    if token_file.is_file() and token_file.stat().st_size > 0:
+        return {"logged_in": True, "source": "token_file"}
+    stored = hf_home / "stored_tokens"
+    if stored.is_file() and stored.stat().st_size > 0:
+        return {"logged_in": True, "source": "stored_tokens"}
+    return {"logged_in": False, "source": None}
+
+
 def install_hint(tool: str, os_info: dict) -> str:
     if os_info["is_windows"]:
         hints = {
@@ -215,7 +261,18 @@ def install_hint(tool: str, os_info: dict) -> str:
     return hints.get(tool, "")
 
 
-def evaluate(os_info: dict, ram_gb: float | None, disk_gb: float, gpus: list[dict], tools: dict, venv: dict) -> dict:
+def evaluate(
+    os_info: dict,
+    ram_gb: float | None,
+    disk_gb: float,
+    gpus: list[dict],
+    tools: dict,
+    venv: dict,
+    phonon_venv: dict | None = None,
+    hf_auth: dict | None = None,
+) -> dict:
+    phonon_venv = phonon_venv or {"exists": False, "python": None, "packages": {}, "devices": []}
+    hf_auth = hf_auth or {"logged_in": False, "source": None}
     missing: list[dict] = []
     warnings: list[str] = []
 
@@ -271,14 +328,41 @@ def evaluate(os_info: dict, ram_gb: float | None, disk_gb: float, gpus: list[dic
                 "install": "See AGENTS.md / skills/arabic-voiceover/references/setup-guide.md for exact uv setup commands.",
             })
 
+    phonon_pkgs = phonon_venv.get("packages", {})
+    phonon_deps_ok = bool(phonon_venv.get("exists")) and all(
+        phonon_pkgs.get(k) for k in ("ptts", "huggingface_hub", "soundfile", "numpy")
+    )
+    phonon_missing: list[str] = []
+    if not phonon_deps_ok:
+        phonon_missing.append(".venv-phonon (ptts + huggingface-hub + soundfile + numpy)")
+    if not hf_auth.get("logged_in"):
+        phonon_missing.append("Hugging Face auth (accept gradium/phonon-40m-ar + run `hf auth login`)")
+    phonon_ready = phonon_deps_ok and bool(hf_auth.get("logged_in"))
+
     return {
         "recommended_mode": recommended_mode,
         "recommendation_reason": reason,
+        "available_engines": {
+            "phonon": {
+                "label": "Path 1 — Gradium Phonon 40M Arabic (Local CPU/Metal, no Colab)",
+                "license": "CC BY-NC 4.0",
+                "ready": phonon_ready,
+                "missing_items": phonon_missing,
+                "notes": "Fast local on-device TTS (~12x RT on M1, 74.6 MB q8), obeys waqf-targeted diacritics, non-commercial only.",
+            },
+            "habibi": {
+                "label": "Path 2 — Habibi-TTS Specialized MSA (CUDA / Colab / Local)",
+                "license": "Apache 2.0",
+                "recommended_compute_mode": recommended_mode,
+                "notes": "Supports offline zero-shot voice cloning (clartts_calm, custom voices) and Apache 2.0 model weights.",
+            },
+        },
         "available_modes": [
-            {"id": "local_cuda", "ready_hardware": has_strong_cuda, "label": "Local NVIDIA CUDA GPU"},
-            {"id": "colab_mcp", "ready_hardware": True, "label": "Google Colab Pro via colab-mcp (agent checks MCP availability)"},
-            {"id": "colab_notebook", "ready_hardware": True, "label": "Google Colab via browser notebook (notebooks/voicestudio_colab.ipynb)"},
-            {"id": "local_cpu_mps", "ready_hardware": (ram_gb or 16) >= 8.0, "label": "Local CPU / Apple Silicon (slow fallback, ~15-40x slower than GPU)"},
+            {"id": "phonon_local", "ready_hardware": (ram_gb or 8) >= 4.0, "label": "Phonon 40M Local CPU / Metal (.venv-phonon, CC BY-NC 4.0)"},
+            {"id": "local_cuda", "ready_hardware": has_strong_cuda, "label": "Habibi — Local NVIDIA CUDA GPU"},
+            {"id": "colab_mcp", "ready_hardware": True, "label": "Habibi — Google Colab Pro via colab-mcp (agent checks MCP availability)"},
+            {"id": "colab_notebook", "ready_hardware": True, "label": "Habibi — Google Colab via browser notebook (notebooks/voicestudio_colab.ipynb)"},
+            {"id": "local_cpu_mps", "ready_hardware": (ram_gb or 16) >= 8.0, "label": "Habibi — Local CPU / Apple Silicon (slow fallback, ~15-40x slower than GPU)"},
         ],
         "missing": missing,
         "warnings": warnings,
@@ -304,7 +388,9 @@ def main() -> None:
         "git": find_executable("git"),
     }
     venv = check_local_venv()
-    summary = evaluate(os_info, ram_gb, disk_gb, gpus, tools, venv)
+    phonon_venv = check_phonon_venv()
+    hf_auth = check_hf_auth()
+    summary = evaluate(os_info, ram_gb, disk_gb, gpus, tools, venv, phonon_venv, hf_auth)
 
     payload = {
         "repo_root": str(ROOT),
@@ -316,6 +402,8 @@ def main() -> None:
         },
         "tools": tools,
         "local_venv": venv,
+        "phonon_venv": phonon_venv,
+        "hf_auth": hf_auth,
         "summary": summary,
     }
 
@@ -340,10 +428,16 @@ def main() -> None:
     print(f"FFmpeg     : {tools['ffmpeg'] or 'MISSING'}")
     print(f"FFprobe    : {tools['ffprobe'] or 'MISSING'}")
     print(f"uv         : {tools['uv'] or 'MISSING'}")
-    print(f"Local .venv: {'Found' if venv['exists'] else 'Not created'}")
+    print(f"Habibi .venv  : {'Found' if venv['exists'] else 'Not created'}")
+    print(f"Phonon .venv  : {'Found' if phonon_venv['exists'] else 'Not created'} (.venv-phonon)")
+    print(f"HF Auth       : {'Configured (' + str(hf_auth['source']) + ')' if hf_auth['logged_in'] else 'Not logged in (needed for gated phonon-40m-ar)'}")
     print()
-    print(f"Recommended Mode : {summary['recommended_mode']}")
-    print(f"Why              : {summary['recommendation_reason']}")
+    ph = summary["available_engines"]["phonon"]
+    print(f"Path 1 — Phonon Local : {'READY' if ph['ready'] else 'Needs setup'} ({ph['license']})")
+    if ph["missing_items"]:
+        for item in ph["missing_items"]:
+            print(f"  - Missing: {item}")
+    print(f"Path 2 — Habibi Mode  : {summary['recommended_mode']} ({summary['recommendation_reason']})")
     if summary["missing"]:
         print("\nMissing / Recommended to Install:")
         for m in summary["missing"]:
