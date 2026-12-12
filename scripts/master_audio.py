@@ -132,6 +132,36 @@ def build_atempo_chain(factor: float) -> str:
     return ",".join(filters)
 
 
+def default_trim_threshold(plan: dict) -> int:
+    """Use gentler -58dB edge trimming for Phonon to preserve soft final consonants."""
+    return -58 if plan.get("engine") == "phonon-40m-ar" else -45
+
+
+def build_segment_filters(no_trim: bool, trim_threshold_db: int, atempo_filter: str) -> list[str]:
+    filters: list[str] = []
+    if not no_trim:
+        thr = f"{trim_threshold_db}dB"
+        filters.append(
+            f"silenceremove=start_periods=1:start_duration=0.02:start_threshold={thr},"
+            "areverse,"
+            f"silenceremove=start_periods=1:start_duration=0.02:start_threshold={thr},"
+            "areverse"
+        )
+    if atempo_filter:
+        filters.append(atempo_filter)
+    # Subtle 10ms fade-in to avoid DC click
+    filters.append("afade=t=in:st=0:d=0.010")
+    return filters
+
+
+def build_master_filter(lufs: float, warm: bool = False) -> str:
+    parts = ["highpass=f=75"]
+    if warm:
+        parts.append("equalizer=f=160:t=q:w=1.0:g=1.8")
+    parts.append(f"loudnorm=I={lufs}:TP=-1.5:LRA=11")
+    return ",".join(parts)
+
+
 def main() -> None:
     global FFMPEG, FFPROBE
     for stream in (sys.stdout, sys.stderr):
@@ -150,6 +180,17 @@ def main() -> None:
     parser.add_argument("--atempo", type=float, default=None, help="Optional pitch-preserving tempo override (e.g. 0.90)")
     parser.add_argument("--lufs", type=float, default=-16.0, help="Target integrated loudness LUFS (default -16.0)")
     parser.add_argument("--no-trim", action="store_true", help="Skip edge silence trimming")
+    parser.add_argument(
+        "--trim-threshold-db",
+        type=int,
+        default=None,
+        help="Edge silence trim threshold in dB (default: -58 for Phonon, -45 for Habibi)",
+    )
+    parser.add_argument(
+        "--warm",
+        action="store_true",
+        help="Add subtle broadcast warmth (+1.8 dB @ 160 Hz) during mastering",
+    )
     parser.add_argument("--allow-clipped", action="store_true",
                         help="Master even if a take is hard-clipped (otherwise abort)")
     args = parser.parse_args()
@@ -176,6 +217,11 @@ def main() -> None:
 
     atempo = args.atempo if args.atempo is not None else float(plan.get("post_atempo", 1.0))
     atempo_filter = build_atempo_chain(atempo)
+    trim_threshold_db = (
+        args.trim_threshold_db
+        if args.trim_threshold_db is not None
+        else default_trim_threshold(plan)
+    )
 
     with tempfile.TemporaryDirectory(prefix="voicestudio_master_") as tmp:
         tmp_dir = Path(tmp)
@@ -190,19 +236,11 @@ def main() -> None:
                 raise SystemExit(f"Missing segment audio: {src_wav}")
 
             proc_wav = tmp_dir / f"{sid}_clean.wav"
-            filters: list[str] = []
-            if not args.no_trim:
-                # Trim leading & trailing silence conservatively while keeping natural breath attacks
-                filters.append(
-                    "silenceremove=start_periods=1:start_duration=0.02:start_threshold=-45dB,"
-                    "areverse,"
-                    "silenceremove=start_periods=1:start_duration=0.02:start_threshold=-45dB,"
-                    "areverse"
-                )
-            if atempo_filter:
-                filters.append(atempo_filter)
-            # Subtle 10ms fade-in to avoid DC click
-            filters.append("afade=t=in:st=0:d=0.010")
+            filters = build_segment_filters(
+                no_trim=args.no_trim,
+                trim_threshold_db=trim_threshold_db,
+                atempo_filter=atempo_filter,
+            )
 
             run(
                 [
@@ -309,8 +347,8 @@ def main() -> None:
         raw_joined = tmp_dir / "joined.wav"
         run([FFMPEG, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_list), "-c", "copy", str(raw_joined)])
 
-        # Broadcast mastering: high-pass rumble cut + EBU R128 loudness normalization
-        master_af = f"highpass=f=75,loudnorm=I={args.lufs}:TP=-1.5:LRA=11"
+        # Broadcast mastering: high-pass rumble cut + optional warmth + EBU R128 loudness normalization
+        master_af = build_master_filter(args.lufs, warm=args.warm)
         out_wav = out_dir / f"{args.prefix}.wav"
         out_mp3 = out_dir / f"{args.prefix}.mp3"
 
