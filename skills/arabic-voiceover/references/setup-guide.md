@@ -36,7 +36,35 @@ python3 scripts/check_env.py
 
 ---
 
-## 2. Compute Mode Setup
+## 2. Engine Path Setup
+
+### Path 1: Phonon Local (`gradium/phonon-40m-ar`, `CC BY-NC 4.0` — Fast Local CPU / Apple Metal)
+
+Creates a tiny isolated `.venv-phonon` (~25 MB deps, **no PyTorch**, never conflicts with Habibi's `.venv`):
+
+#### macOS / Linux
+```bash
+uv venv .venv-phonon --python 3.12
+uv pip install --python .venv-phonon/bin/python ptts huggingface-hub soundfile numpy
+```
+
+#### Windows (PowerShell)
+```powershell
+uv venv .venv-phonon --python 3.12
+uv pip install --python .venv-phonon\Scripts\python.exe ptts huggingface-hub soundfile numpy
+```
+
+**One-time Hugging Face Gated Model Access (automatic approval):**
+1. Visit https://huggingface.co/gradium/phonon-40m-ar and click **Agree and access repository**.
+2. Authenticate locally:
+   ```bash
+   hf auth login
+   ```
+3. Verify readiness: `python3 scripts/check_env.py` should show `Path 1 — Phonon Local : READY`.
+
+---
+
+## 3. Path 2 — Habibi-TTS Compute Mode Setup
 
 ### Mode A: Local NVIDIA CUDA GPU (Windows / Linux — Recommended if ≥ 8 GB VRAM)
 

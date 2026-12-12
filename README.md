@@ -2,7 +2,12 @@
 
 **منظومة مفتوحة المصدر لإنتاج التعليق الصوتي العربي الفصيح (MSA) بجودة استوديو — مصمّمة لتعمل مباشرة مع وكلاء الذكاء الاصطناعي (AI Agents) على Windows وmacOS وLinux.**
 
-Studio-grade **Modern Standard Arabic (فصحى / MSA)** voiceover pipeline powered by **Habibi-TTS Specialized MSA (`Apache 2.0`)**, multi-take sampling, `faster-whisper` CER filtering, an empirically verified **AI Ear Gate** for Arabic *i'rab* (الإعراب) accuracy, and local FFmpeg broadcast mastering (`48kHz WAV -16 LUFS`, `192kbps MP3`, `subtitles.srt`, and `timeline.json`).
+Studio-grade **Modern Standard Arabic (فصحى / MSA)** voiceover pipeline supporting **two standalone, isolated engine paths**:
+
+1. **Path 1 — Phonon Local (`gradium/phonon-40m-ar`, `CC BY-NC 4.0`):** Runs 100% locally on CPU/Apple Metal inside `.venv-phonon` (74.6 MB `q8_0`, no PyTorch, no Colab), obeys **waqf-aware targeted Arabic diacritics**, and renders long continuous paragraphs with fast Ear Gate auditing.
+2. **Path 2 — Habibi-TTS Architecture (`Apache 2.0`):** The empirically verified multi-take pipeline (`6–12` takes, `faster-whisper` CER filtering, offline zero-shot voice cloning, and AI Ear Gate).
+
+Both paths share the same local FFmpeg broadcast mastering (`48kHz WAV -16 LUFS`, `192kbps MP3`, `subtitles.srt`, and `timeline.json`).
 
 ---
 
@@ -38,14 +43,12 @@ Studio-grade **Modern Standard Arabic (فصحى / MSA)** voiceover pipeline powe
 
 ---
 
-## أوضاع التشغيل المدعومة / Supported Compute Modes
+## المساران المدعومان / Supported Engine Paths
 
-| Mode | Best For | Platform |
-| :--- | :--- | :--- |
-| **1. Local NVIDIA CUDA GPU** | أسرع تشغيل محلي بدون سحابة (VRAM ≥ 8 GB) | Windows / Linux / WSL2 |
-| **2. Google Colab Pro (`colab-mcp`)** | تشغيل آلي بالكامل عبر الإيجنت بدون متصفح (T4/L4) | Windows / macOS / Linux |
-| **3. Google Colab Notebook** | تشغيل عبر المتصفح (يدعم Colab Free T4) — [`notebooks/voicestudio_colab.ipynb`](./notebooks/voicestudio_colab.ipynb) | Any OS |
-| **4. Local CPU / Apple Silicon** | تشغيل محلي 100% بدون GPU (أبطأ من CUDA) | macOS / Windows / Linux |
+| Path | Engine & License | Best For | Environment |
+| :--- | :--- | :--- | :--- |
+| **Path 1: Phonon Local** | `gradium/phonon-40m-ar` (`CC BY-NC 4.0`, gated) | أسرع تشغيل محلي بدون Colab (~12× على M1 CPU)، يستجيب للتشكيل الانتقائي الواعي بالوقف، فقرات طويلة متصلة | `.venv-phonon` (`ptts`, بدون PyTorch) |
+| **Path 2: Habibi Architecture** | `Habibi-TTS Specialized MSA` (`Apache 2.0`) | الاستنساخ المحلي للأصوات (`clartts_calm` أو صوتك الخاص بدون سحابة)، أو عند الحاجة لأوزان `Apache 2.0` | Local CUDA / Colab (`colab-mcp` أو Notebook) / CPU |
 
 ---
 
@@ -53,8 +56,9 @@ Studio-grade **Modern Standard Arabic (فصحى / MSA)** voiceover pipeline powe
 
 - `AGENTS.md` & `CLAUDE.md` — بروتوكول التهيئة والحوار التلقائي لوكلاء الذكاء الاصطناعي.
 - `scripts/check_env.py` — فحص فوري للعتاد والنظام والنواقص بدون مكتبات خارجية (Windows/macOS/Linux).
-- `scripts/prepare_script.py` — تنظيف النص العربي الفصيح وتقطيعه إلى `plan.json` مع تحذيرات الأرقام والرموز اللاتينية.
-- `scripts/colab_worker.py` — محرك التوليد (Habibi-TTS Specialized MSA) + تقييم `faster-whisper` (يعمل محلياً وعلى Colab).
+- `scripts/prepare_script.py` — تجهيز النص العربي الفصيح إلى `plan.json` للمسارين (`--engine phonon` بتشكيل انتقائي واعٍ بالوقف وفقرات متصلة، أو `--engine habibi` الافتراضي بنص خام وتقطيع 8–15 كلمة).
+- `scripts/phonon_worker.py` — **المسار 1:** محرك التوليد المحلي السريع لـ `gradium/phonon-40m-ar` عبر `.venv-phonon` (بدون PyTorch أو Colab).
+- `scripts/colab_worker.py` — **المسار 2:** محرك التوليد (Habibi-TTS Specialized MSA) + تقييم `faster-whisper` (يعمل محلياً وعلى Colab).
 - `scripts/ear_select.py` + `scripts/ear_prompt.md` — بوابة الأذن لاختيار اللقطات السليمة إعرابياً (Round 1 → Round 2 → Reword).
 - `scripts/colab_transfer.py` — رفع/تنزيل/فك أرشيف ملفات Colab بشكل آمن وعابر للأنظمة.
 - `scripts/master_audio.py` — الماسترينغ الإذاعي المحلي عبر FFmpeg وإخراج WAV/MP3/SRT/timeline.json.
@@ -68,12 +72,16 @@ Studio-grade **Modern Standard Arabic (فصحى / MSA)** voiceover pipeline powe
 ## التشغيل اليدوي السريع / Quick Manual Check
 
 ```bash
-# 1. Inspect hardware & missing tools
-python scripts/check_env.py          # Windows
-python3 scripts/check_env.py         # macOS / Linux
+# 1. Inspect hardware, .venv-phonon, HF auth & missing tools
+python3 scripts/check_env.py
 
-# 2. Prepare a script into plan.json
-python scripts/prepare_script.py projects/demo/script.txt -o projects/demo/plan.json --voice clartts_calm
+# 2A. Path 1 — Phonon Local (waqf-aware targeted diacritics, fast local CPU/Metal)
+python3 scripts/prepare_script.py --engine phonon projects/demo/script.txt -o projects/demo/plan.json --voice phonon_default
+.venv-phonon/bin/python scripts/phonon_worker.py --plan projects/demo/plan.json --out-dir projects/demo
+python3 scripts/master_audio.py --plan projects/demo/plan.json --takes-dir projects/demo/takes --out-dir projects/demo/master --warm
+
+# 2B. Path 2 — Habibi Architecture (raw undiacritized MSA + multi-take + Ear Gate)
+python3 scripts/prepare_script.py --engine habibi projects/demo/script.txt -o projects/demo/plan.json --voice clartts_calm
 ```
 
 للتفاصيل الكاملة لكل نظام ووضع تشغيل، راجع [`skills/arabic-voiceover/references/setup-guide.md`](./skills/arabic-voiceover/references/setup-guide.md).

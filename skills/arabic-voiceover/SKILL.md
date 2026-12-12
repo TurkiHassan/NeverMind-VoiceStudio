@@ -2,17 +2,20 @@
 name: arabic-voiceover
 description: >-
   Generate studio-grade Modern Standard Arabic (MSA / فصحى) voiceovers using
-  NeverMind-VoiceStudio: Habibi-TTS Specialized MSA (Apache 2.0) on local NVIDIA CUDA GPU,
-  Google Colab (colab-mcp or browser notebook), or local CPU/MPS fallback, with 6-12 takes per
-  segment, Faster-Whisper CER gating, an AI Ear Gate for correct Arabic i'rab, and local FFmpeg
-  broadcast mastering (48kHz WAV, 192kbps MP3, SRT subtitles, and timeline.json).
+  NeverMind-VoiceStudio with TWO standalone paths: Path 1 — Gradium Phonon 40M Arabic
+  (CC BY-NC 4.0, fast local CPU/Metal via .venv-phonon, waqf-aware targeted diacritics, no Colab)
+  or Path 2 — Habibi-TTS Specialized MSA (Apache 2.0, offline voice cloning, 6-12 takes,
+  Faster-Whisper CER + AI Ear Gate), plus shared local FFmpeg mastering (48kHz WAV, MP3, SRT, timeline.json).
 ---
 
-# NeverMind-VoiceStudio — Arabic MSA Voiceover Pipeline
+# NeverMind-VoiceStudio — Arabic MSA Voiceover Pipeline (Dual-Engine)
 
-Produce broadcast-ready Modern Standard Arabic (فصحى) voiceovers using **Habibi-TTS Specialized MSA (`Apache 2.0`)**, automated `faster-whisper` CER scoring, a mandatory **Ear Gate** for *i'rab* (الإعراب) accuracy, and local FFmpeg mastering.
+Always ask the user upfront which **standalone engine path** they want for the project:
 
-Works cross-platform on **Windows**, **macOS**, and **Linux**.
+- **Path 1 — Phonon Local (`gradium/phonon-40m-ar`, `CC BY-NC 4.0`):** 100% local on CPU/Metal via `.venv-phonon` (74.6 MB `q8_0`, no PyTorch, no Colab), obeys **waqf-aware targeted diacritics**, reads full paragraphs naturally, fast single-take Ear Gate verification.
+- **Path 2 — Habibi-TTS Architecture (`Apache 2.0`):** Offline zero-shot voice cloning (`clartts_calm` baritone, `cv_female_calm`, custom WAVs), 6–12 takes + Faster-Whisper CER + Ear Gate.
+
+Works cross-platform on **Windows**, **macOS**, and **Linux**. Both paths share `scripts/master_audio.py` and `scripts/ear_select.py`.
 
 > **License Note:** NeverMind-VoiceStudio is for **non-commercial** personal, educational, and research use only. Any direct or indirect commercial use requires prior written permission via [x.com/nevermind_turki](https://x.com/nevermind_turki).
 
@@ -33,6 +36,41 @@ python scripts/check_env.py --json
 See [references/setup-guide.md](./references/setup-guide.md) for OS-specific installation (`Windows`, `macOS`, `Linux`), local CUDA venv setup, `colab-mcp` setup, browser Colab Notebook instructions, and adding custom voices.
 
 ---
+
+## Path 1 — Phonon Local Workflow (`--engine phonon`)
+
+Use this path when the user selects **Phonon** (fast local CPU/Metal, non-commercial `CC BY-NC 4.0`).
+
+### Phonon Rules
+1. **Waqf-aware targeted diacritics:** Put diacritics on ambiguous/critical words (`نتائجَ`, `مساجدَ`, `أُعْلِنَ`, `القِدَم`, `كلَّ جمعةٍ`, `أداةً يوميةً`). Leave normal words bare (dense full diacritics on every letter can occasionally confuse tanween endings). `prepare_script.py --engine phonon` automatically strips harakat from the final letter before `.` `،` `؟` `!` for natural Arabic waqf.
+2. **Breath-unit paragraphs:** Do NOT chop into 8–15 word fragments — Phonon handles full multi-sentence paragraphs (~45–60 words) smoothly in one shot.
+3. **Keep `duration_delta` at `0.0`** (or within `±0.08`; values ≥ `0.15` can introduce slight breath artifacts).
+4. **Voice profiles (`voices.json`):** `phonon_default` *(recommended formal broadcast MSA)*, `phonon_bilal` *(warm explainer male)*, `phonon_zainab` *(calm female MSA with diacritics)*, plus `phonon_ammar`, `phonon_suhaib`, `phonon_asma`, `phonon_tala`.
+
+### Phonon Steps (4 Fast Steps)
+1. **Prepare plan:**
+   ```bash
+   python3 scripts/prepare_script.py --engine phonon projects/<slug>/script.txt -o projects/<slug>/plan.json --voice phonon_default
+   ```
+   Fill `gold` (full diacritized ruler) in `plan.json` for Ear Gate auditing.
+2. **Synthesize locally (no Colab, ~12× RT on Apple M1):**
+   ```bash
+   # macOS / Linux
+   .venv-phonon/bin/python scripts/phonon_worker.py --plan projects/<slug>/plan.json --out-dir projects/<slug>
+
+   # Windows (PowerShell)
+   .venv-phonon\Scripts\python.exe scripts/phonon_worker.py --plan projects/<slug>/plan.json --out-dir projects/<slug>
+   ```
+3. **Fast Ear Gate audit:** Listen directly to `projects/<slug>/takes/sX.wav` (or run `ear_select.py tasks` → judge → `select`). If any rare vowel slip appears, add/adjust one diacritic on that word in `plan.json` and re-run `phonon_worker.py --only sX` (~0.5s!).
+4. **Master locally:**
+   ```bash
+   python3 scripts/master_audio.py --plan projects/<slug>/plan.json --takes-dir projects/<slug>/takes --out-dir projects/<slug>/master --warm
+   ```
+   *(Automatically applies gentle `-58dB` edge trimming for Phonon; `--warm` adds subtle broadcast low-mid warmth.)*
+
+---
+
+## Path 2 — Habibi-TTS Architecture (`--engine habibi`)
 
 ## Hard Rules (Empirically Verified — see `docs/FINDINGS.md`)
 

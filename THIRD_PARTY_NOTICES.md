@@ -15,6 +15,12 @@
    - License: LGPL v2.1+ / GPL v2+ (depending on system build)
 4. **PyTorch / TorchAudio / JiWER / SoundFile / uv**
    - Subject to their respective open-source licenses (BSD-3-Clause, Apache 2.0, MIT).
+5. **Gradium Phonon 40M Arabic (`gradium/phonon-40m-ar`) & `gradium/phonon-voices`**
+   - Source: https://huggingface.co/gradium/phonon-40m-ar · https://huggingface.co/gradium/phonon-voices
+   - License: Creative Commons Attribution-NonCommercial 4.0 International (**CC BY-NC 4.0** — non-commercial research and personal use only; gated on Hugging Face)
+6. **Gradium `xn-ptts` (`ptts` Python/Rust runtime)**
+   - Source: https://github.com/gradium-ai/xn-ptts
+   - License: Dual-licensed under MIT OR Apache-2.0
 
 ## Bundled Reference Audio Clips (`references/`)
 

@@ -32,20 +32,25 @@
 ### Step B — Interactive Preferences Interview
 Before installing packages or running synthesis, have a short, helpful conversation with the user to confirm their choices:
 
-1. **Compute Mode (بيئة التشغيل):**
-   - **Local NVIDIA CUDA GPU** — *Best & fastest if NVIDIA GPU with ≥ 8 GB VRAM is detected (very common on Windows/Linux PCs).* Runs `scripts/colab_worker.py --no-archive` directly in a local `.venv`.
-   - **Google Colab Pro via `colab-mcp`** — *Best if no local NVIDIA GPU and `colab-mcp` is connected.* Zero browser tabs, T4/L4 cloud GPU.
-   - **Google Colab Browser Notebook (`notebooks/voicestudio_colab.ipynb`)** — *Best if no local NVIDIA GPU and no `colab-mcp` (works on Colab Free T4).*
-   - **Local CPU / Apple Silicon** — *Offline fallback; works without GPU but is ~15–40× slower.*
+1. **Engine Path (اختر المسار — اسأل المستخدم دائماً أولاً):**
+   - **Path 1 — Phonon Local (`gradium/phonon-40m-ar`, `CC BY-NC 4.0`, non-commercial only):**
+     - Runs **100% locally** on CPU or Apple Metal inside isolated `.venv-phonon` (~25 MB deps + 74.6 MB `q8_0` weights, **no PyTorch, no Google Colab**).
+     - Obeys **waqf-aware targeted Arabic diacritics** (`--engine phonon`), generates long breath-unit paragraphs smoothly, and uses bundled voices (`phonon_default`, `phonon_bilal`, `phonon_zainab`, etc.).
+     - Requires one-time gated repo acceptance on `https://huggingface.co/gradium/phonon-40m-ar` + `hf auth login`.
+   - **Path 2 — Habibi-TTS Architecture (`SWivid/Habibi-TTS`, `Apache 2.0`):**
+     - Best when you need **Apache 2.0 model weights**, **100% offline zero-shot voice cloning** (`clartts_calm` baritone, `cv_female_calm`, or your own recorded WAV), or the full multi-take + Faster-Whisper CER + Ear Gate workflow.
+     - Compute modes for Path 2:
+       - **Local NVIDIA CUDA GPU** (VRAM ≥ 8 GB) → `scripts/colab_worker.py --no-archive` in `.venv`.
+       - **Google Colab Pro via `colab-mcp`** → T4/L4 cloud GPU.
+       - **Google Colab Browser Notebook** (`notebooks/voicestudio_colab.ipynb`) → Colab Free T4.
+       - **Local CPU / Apple Silicon** → offline fallback (~15–40× slower).
 2. **Ear Gate Mode (آلية تدقيق النطق والإعراب):**
-   - **Full AI Ear Gate (Recommended if agent supports audio listening):** Agent writes the diacritized `gold` ruler in `plan.json` and listens to candidates strictly following `scripts/ear_prompt.md`.
-   - **Human Ear Review:** Agent generates `ear/ear_tasks.tsv` and presents top CER-passing takes for the user to listen to and pick.
-   - **Whisper CER-Only (Fastest):** Automated transcription filter only (note: Whisper ignores Arabic harakat/i'rab).
+   - **Full AI Ear Gate (Recommended if agent supports audio listening):** Agent writes the diacritized `gold` ruler in `plan.json` and listens to candidates strictly following `scripts/ear_prompt.md`. *(On Path 1 Phonon, this is a fast single-take verification pass; on Path 2 Habibi, it selects among 6–12 takes.)*
+   - **Human Ear Review:** Agent generates `ear/ear_tasks.tsv` and presents clips for the user to listen to and pick.
+   - **Automated / Skip Ear Gate:** CER-only on Habibi, or direct listen on Phonon.
 3. **Voice Profile (الصوت المفضّل):**
-   - `clartts_calm` *(default — Public Domain, calm documentary male)*
-   - `habibi_broadcast` *(energetic news/promo male)*
-   - `cv_female_calm` *(CC0 1.0, calm female MSA)*
-   - **Custom Voice:** Guide the user to record 7–9 seconds of clean MSA and normalize it with FFmpeg into `references/<voice_id>.wav` + `.txt` (see `skills/arabic-voiceover/references/setup-guide.md`).
+   - **If Path 1 (Phonon):** `phonon_default` *(default — crisp formal broadcast MSA)*, `phonon_bilal` *(warm podcast/explainer male)*, `phonon_zainab` *(calm female MSA with diacritics)*, or catalog voices `phonon_ammar` / `phonon_suhaib` / `phonon_asma` / `phonon_tala`.
+   - **If Path 2 (Habibi):** `clartts_calm` *(default — Public Domain, calm documentary male)*, `habibi_broadcast` *(energetic news/promo male)*, `cv_female_calm` *(CC0 1.0, calm female MSA)*, or a custom recorded 7–9s WAV.
 4. **Install Missing Prerequisites & Skill:**
    - Ask permission before running OS install commands (`winget` on Windows, `brew` on macOS, `apt` on Linux, `uv` venv creation).
    - Offer to install the bundled skill `skills/arabic-voiceover/` into the user's agent skill folder if they want to invoke VoiceStudio from any workspace.
@@ -67,5 +72,7 @@ For full step-by-step synthesis, Ear Gate, and mastering instructions, read and 
 - **Never** hardcode `/opt/homebrew/bin/ffmpeg` or `/Users/...` paths. Use `scripts/master_audio.py` and `scripts/check_env.py` which resolve binaries dynamically on Windows, macOS, and Linux.
 - **Windows PowerShell env vars:** Use `$env:COLAB_PROXY_TOKEN="..."` on Windows PowerShell instead of `COLAB_PROXY_TOKEN="..." python3 ...`.
 - **Archive extraction:** Use `python scripts/colab_transfer.py extract --archive ... --out ...` instead of assuming Unix `tar` flags.
-- **Never** feed diacritized Arabic text to Habibi-TTS (keep `text` raw undiacritized MSA; put full diacritics only in `gold` for the Ear Gate — proven in `docs/FINDINGS.md`).
-- **Never** print or log `COLAB_PROXY_TOKEN` or user credentials.
+- **Habibi vs Phonon diacritic rule (never mix!):**
+  - **Path 1 (Phonon):** Use **waqf-aware targeted diacritics** (`prepare_script.py --engine phonon`) — mark ambiguous/critical i'rab words (`نتائجَ`, `القِدَم`, `أُعْلِنَ`) and keep final letters before punctuation bare for natural waqf. Keep `.venv-phonon` strictly separate from `.venv`.
+  - **Path 2 (Habibi):** **Never** feed diacritized Arabic text to Habibi-TTS (keep `text` raw undiacritized MSA; put full diacritics only in `gold` for the Ear Gate — proven in `docs/FINDINGS.md`).
+- **Never** print or log `COLAB_PROXY_TOKEN`, `HF_TOKEN`, or user credentials.
