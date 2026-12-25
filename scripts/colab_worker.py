@@ -52,6 +52,20 @@ def parse_seeds(raw: str) -> list[int]:
     return [int(x.strip()) for x in raw.split(",") if x.strip()]
 
 
+def validate_habibi_plan(plan: dict, out_dir: Path) -> None:
+    if plan.get("engine") != "habibi-tts-specialized-msa":
+        raise SystemExit("Wrong engine plan. Habibi requires prepare_script.py --engine habibi; use phonon_worker.py for Phonon.")
+    report_path = out_dir / "report.json"
+    if report_path.exists():
+        existing = json.loads(report_path.read_text(encoding="utf-8"))
+        # Legacy Habibi reports had no engine field; recognize by the CER threshold.
+        existing_engine = existing.get("engine")
+        if existing_engine != "habibi-tts-specialized-msa" and not (
+            existing_engine is None and "cer_threshold" in existing
+        ):
+            raise SystemExit("Output directory contains a different engine report. Use a separate directory.")
+
+
 def main() -> None:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -77,6 +91,9 @@ def main() -> None:
     parser.add_argument("--no-archive", action="store_true",
                         help="Skip creating takes.tar.gz (recommended when running locally)")
     args = parser.parse_args()
+    plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
+    out_dir = Path(args.out_dir)
+    validate_habibi_plan(plan, out_dir)
 
     import numpy as np
     import soundfile as sf
@@ -89,9 +106,7 @@ def main() -> None:
     from jiwer import cer as calc_cer, wer as calc_wer
 
     t0 = time.time()
-    plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
     ref_text_raw = Path(args.ref_text).read_text(encoding="utf-8").strip()
-    out_dir = Path(args.out_dir)
     takes_dir = out_dir / "takes"
     takes_dir.mkdir(parents=True, exist_ok=True)
 
@@ -247,6 +262,7 @@ def main() -> None:
 
     failed_ids = [r["id"] for r in results if not r["passed"]]
     report = {
+        "engine": "habibi-tts-specialized-msa",
         "voice_id": plan.get("voice_id"),
         "cer_threshold": args.cer_threshold,
         "elapsed_s": round(time.time() - t0, 2),

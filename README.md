@@ -2,10 +2,21 @@
 
 **منظومة مفتوحة المصدر لإنتاج التعليق الصوتي العربي الفصيح (MSA) بجودة استوديو — مصمّمة لتعمل مباشرة مع وكلاء الذكاء الاصطناعي (AI Agents) على Windows وmacOS وLinux.**
 
-Studio-grade **Modern Standard Arabic (فصحى / MSA)** voiceover pipeline supporting **two standalone, isolated engine paths**:
+Studio-grade **Modern Standard Arabic (فصحى / MSA)** voiceover pipeline.
 
-1. **Path 1 — Phonon Local (`gradium/phonon-40m-ar`, `CC BY-NC 4.0`):** Runs 100% locally on CPU/Apple Metal inside `.venv-phonon` (74.6 MB `q8_0`, no PyTorch, no Colab), obeys **waqf-aware targeted Arabic diacritics**, and renders long continuous paragraphs with fast Ear Gate auditing.
-2. **Path 2 — Habibi-TTS Architecture (`Apache 2.0`):** The empirically verified multi-take pipeline (`6–12` takes, `faster-whisper` CER filtering, offline zero-shot voice cloning, and AI Ear Gate).
+## اختر المسار المناسب / Choose your engine
+
+| المسار | الاستخدام | الأمر | التشغيل |
+| :--- | :--- | :--- | :--- |
+| **1A — Phonon Local · llama.cpp** | التعليق الفصيح السريع على الماك، تحسين الوقفات العربية، الصوت الافتراضي | `--engine phonon --backend llama-cpp` | CPU، إصدار b13701 مثبت؛ تجريبي |
+| **1B — Phonon Local · ptts** | أصوات Phonon المتعددة وضبط سرعة الإلقاء | `--engine phonon --backend ptts` | CPU/Metal، بيئة `.venv-phonon` |
+| **2 — Habibi Studio** | استنساخ صوت مرجعي، 6–12 لقطة لكل مقطع، تدقيق الإعراب المتعمق | `--engine habibi` | CUDA / Colab / CPU، بيئة `.venv` |
+
+**على M1:** اختر 1A عند توفر الملفات المحلية المثبتة إن رغبت في الوقفات المجربة،
+أو 1B للأصوات المتعددة. اختر Habibi للاستنساخ الصوتي والمراجعة متعددة اللقطات.
+لا تحول من مسار إلى آخر بصمت. استخدم مجلد مشروع مختلفًا لكل محرك/Backend.
+الأوزان العربية Phonon تحت CC BY-NC 4.0؛ أوزان Habibi Apache 2.0، لكن
+ترخيص هذا المستودع نفسه غير تجاري. See the detailed [llama.cpp setup](#experimental-phonon-llamacpp-backend-arabic-sentence-splitting).
 
 Both paths share the same local FFmpeg broadcast mastering (`48kHz WAV -16 LUFS`, `192kbps MP3`, `subtitles.srt`, and `timeline.json`).
 
@@ -34,7 +45,7 @@ Both paths share the same local FFmpeg broadcast mastering (`48kHz WAV -16 LUFS`
 ## لماذا NeverMind-VoiceStudio؟ / Why This Pipeline?
 
 محركات TTS العربية الفصحى تعاني عادةً من مشكلتين: أخطاء الإعراب والحركات التي لا يكتشفها Whisper (لأن Whisper يتجاهل التشكيل)، والتشويه الصوتي (clipping) أو الوقفات غير الطبيعية.
-في هذا المشروع بنينا خط إنتاج مبنياً على **4 تجارب سمعية مضبوطة** ([`docs/FINDINGS.md`](./docs/FINDINGS.md)):
+في مسار Habibi بنينا خط إنتاج مبنياً على **4 تجارب سمعية مضبوطة** ([`docs/FINDINGS.md`](./docs/FINDINGS.md)):
 
 - **النص الخام غير المشكول لـ TTS:** إزالة التشكيل و`؛` و`—` وتقطيع النص إلى مقاطع 8–15 كلمة (`scripts/prepare_script.py`).
 - **توليد متعدد اللقطات + منع التشويه:** 6 لقطات لكل مقطع (و12 في الجولة الثانية) مع `-6 dB` headroom قبل الحفظ لمنع hard clipping، وتصفية أولية بـ `faster-whisper` (`scripts/colab_worker.py`).
@@ -69,20 +80,36 @@ Both paths share the same local FFmpeg broadcast mastering (`48kHz WAV -16 LUFS`
 
 ---
 
-## التشغيل اليدوي السريع / Quick Manual Check
+## التشغيل اليدوي السريع / Quick Start
+
+**1A — Phonon / llama.cpp** (local, pinned backend; see setup below):
 
 ```bash
-# 1. Inspect hardware, .venv-phonon, HF auth & missing tools
-python3 scripts/check_env.py
-
-# 2A. Path 1 — Phonon Local (waqf-aware targeted diacritics, fast local CPU/Metal)
-python3 scripts/prepare_script.py --engine phonon projects/demo/script.txt -o projects/demo/plan.json --voice phonon_default
-.venv-phonon/bin/python scripts/phonon_worker.py --plan projects/demo/plan.json --out-dir projects/demo
-python3 scripts/master_audio.py --plan projects/demo/plan.json --takes-dir projects/demo/takes --out-dir projects/demo/master --warm
-
-# 2B. Path 2 — Habibi Architecture (raw undiacritized MSA + multi-take + Ear Gate)
-python3 scripts/prepare_script.py --engine habibi projects/demo/script.txt -o projects/demo/plan.json --voice clartts_calm
+python3 scripts/prepare_script.py --engine phonon --backend llama-cpp --voice phonon_default script.txt -o projects/demo-phonon-llama/plan.json
+python3 scripts/phonon_worker.py --plan projects/demo-phonon-llama/plan.json --out-dir projects/demo-phonon-llama --seeds 42
 ```
+
+**1B — Phonon / ptts** (native runtime, catalog voices):
+
+```bash
+python3 scripts/prepare_script.py --engine phonon --backend ptts --voice phonon_bilal script.txt -o projects/demo-phonon-ptts/plan.json
+.venv-phonon/bin/python scripts/phonon_worker.py --plan projects/demo-phonon-ptts/plan.json --out-dir projects/demo-phonon-ptts
+```
+
+**2 — Habibi Studio** (separate environment, reference voice, multi-take):
+
+```bash
+python3 scripts/prepare_script.py --engine habibi --voice clartts_calm script.txt -o projects/demo-habibi/plan.json
+.venv/bin/python scripts/colab_worker.py --plan projects/demo-habibi/plan.json --ref-audio references/clartts_msa_1.wav --ref-text references/clartts_msa_1.txt --out-dir projects/demo-habibi --no-archive
+```
+
+The outputs of each route feed **the same Ear Gate and mastering**. Do not reuse
+a directory across engine/backend/voice changes. Review takes by ear before:
+```bash
+python3 scripts/master_audio.py --plan projects/demo-phonon-llama/plan.json --takes-dir projects/demo-phonon-llama/takes --out-dir projects/demo-phonon-llama/master
+```
+Use `python3 scripts/check_env.py --json` to inspect prerequisites. See
+`skills/arabic-voiceover/references/setup-guide.md` for Windows/Colab.
 
 للتفاصيل الكاملة لكل نظام ووضع تشغيل، راجع [`skills/arabic-voiceover/references/setup-guide.md`](./skills/arabic-voiceover/references/setup-guide.md).
 
@@ -95,7 +122,7 @@ python3 scripts/prepare_script.py --engine habibi projects/demo/script.txt -o pr
 
 ## Experimental Phonon llama.cpp backend (Arabic sentence splitting)
 
-The original `ptts` engine remains available and remains the default. This optional
+The original `ptts` backend remains available and is the backward-compatible default for unpinned plans. This optional
 research backend uses **llama.cpp b13701 (8d72c26b8)**, the exact build that merged
 [Arabic question-mark sentence splitting](https://github.com/ggml-org/llama.cpp/pull/35380)
 on 24 December 2026. It is intentionally pinned rather than silently updating.
@@ -124,7 +151,7 @@ No gated weights or audio output are included in this repository. Runtime uses
 MIT, model/voice weights CC BY-NC 4.0; research/personal use only.
 
 ```sh
-python3 scripts/prepare_script.py --engine phonon /path/to/script.txt -o projects/phonon-llama/plan.json --voice phonon_default
+python3 scripts/prepare_script.py --engine phonon --backend llama-cpp /path/to/script.txt -o projects/phonon-llama/plan.json --voice phonon_default
 python3 scripts/phonon_worker.py --backend llama-cpp --plan projects/phonon-llama/plan.json --out-dir projects/phonon-llama --seeds 42
 ```
 

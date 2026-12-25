@@ -46,7 +46,7 @@ Use this path when the user selects **Phonon** (fast local CPU/Metal, non-commer
 For the Arabic question-mark fix, use `scripts/phonon_worker.py --backend llama-cpp`
 with the pinned b13701 runtime and locally converted assets described in the
 repo README. This is an experimental alternative to ptts, not the default.
-Use CPU, `phonon_default`, and duration_delta=0. Use a new project directory
+Use CPU, `phonon_default`, and duration_delta=0. Use `prepare_script.py --engine phonon --backend llama-cpp` (1A) or `--backend ptts` (1B) to pin the explicit backend; Habibi (2) uses `--engine habibi` and `colab_worker.py` instead. Use a new project directory
 for each backend. Optional `--whisper-model` gives real local CER/WER;
 without it the scores are unmeasured, never zero by assumption.
 Listen to each take before mastering. Do not upload the gated weights.

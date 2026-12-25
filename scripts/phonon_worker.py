@@ -34,6 +34,18 @@ ROOT = Path(__file__).resolve().parent.parent
 LOCAL_LLAMA = ROOT / ".local" / "phonon-llama-b13701"
 
 
+def resolve_backend(plan: dict, override: str | None) -> str:
+    if plan.get("engine") != "phonon-40m-ar":
+        raise SystemExit("Wrong engine plan. Phonon requires prepare_script.py --engine phonon.")
+    pinned = plan.get("backend")
+    if pinned and override and pinned != override:
+        raise SystemExit(f"Plan pins Phonon backend {pinned}; cannot use {override}. Prepare a separate plan.")
+    backend = override or pinned or "ptts"
+    if backend not in ("ptts", "llama-cpp"):
+        raise SystemExit(f"Unknown Phonon backend: {backend}")
+    return backend
+
+
 def resolve_device_quant(device: str, quant: str | None) -> tuple[str, str]:
     quant = quant or ("f32" if device == "metal" else "q8_0")
     if device == "metal" and quant != "f32":
@@ -257,6 +269,8 @@ def run_synthesis(
 
     if not seeds:
         raise ValueError("At least one seed is required.")
+    if prior and prior.get("engine") != "phonon-40m-ar":
+        raise ValueError("Output directory contains a different engine report. Use a separate directory.")
     if prior and prior.get("backend", "ptts") != backend:
         raise ValueError("Cannot mix takes generated with a different backend. Use a new output directory.")
     if prior and prior.get("phonon_voice", "default") != voice_name:
@@ -366,8 +380,8 @@ def main() -> None:
     parser.add_argument("--voice", default=None, help="Override Phonon voice ('default', Bilal, Zainab, or .safetensors path)")
     parser.add_argument("--quant", default=None, choices=["q8_0", "f32", "q4k"], help="ptts quantization (CPU default q8_0, Metal default f32)")
     parser.add_argument("--device", default="cpu", choices=["cpu", "metal"], help="Inference backend (default: cpu)")
-    parser.add_argument("--backend", choices=["ptts", "llama-cpp"], default="ptts",
-                        help="ptts (existing path) or tested local llama.cpp b13701")
+    parser.add_argument("--backend", choices=["ptts", "llama-cpp"], default=None,
+                        help="ptts or tested local llama.cpp b13701; uses plan backend when pinned, otherwise ptts")
     parser.add_argument("--llama-bin", type=Path, default=LOCAL_LLAMA / "bin" / ("llama-tts.exe" if os.name == "nt" else "llama-tts"))
     parser.add_argument("--llama-model", type=Path, default=LOCAL_LLAMA / "phonon-ar.gguf")
     parser.add_argument("--llama-mmproj", type=Path, default=LOCAL_LLAMA / "mmproj-phonon-ar.gguf")
@@ -379,10 +393,7 @@ def main() -> None:
     args = parser.parse_args()
 
     plan = json.loads(args.plan.read_text(encoding="utf-8"))
-    if plan.get("engine") != "phonon-40m-ar":
-        raise SystemExit(
-            f"plan.json has engine='{plan.get('engine')}'. Use prepare_script.py --engine phonon."
-        )
+    args.backend = resolve_backend(plan, args.backend)
 
     seeds = [int(s.strip()) for s in args.seeds.split(",") if s.strip()]
     only_ids = {s.strip() for s in args.only.split(",") if s.strip()} if args.only else None

@@ -36,6 +36,7 @@ Before installing packages or running synthesis, have a short, helpful conversat
    - **Path 1 — Phonon Local (`gradium/phonon-40m-ar`, `CC BY-NC 4.0`, non-commercial only):**
      - Runs **100% locally** on CPU or Apple Metal inside isolated `.venv-phonon` (~25 MB deps + 74.6 MB `q8_0` weights, **no PyTorch, no Google Colab**).
      - Obeys **waqf-aware targeted Arabic diacritics** (`--engine phonon`), generates long breath-unit paragraphs smoothly, and uses bundled voices (`phonon_default`, `phonon_bilal`, `phonon_zainab`, etc.).
+     - Ask explicitly whether to use **1A llama.cpp b13701 (pinned local CPU, default voice, experimental)** or **1B native ptts (catalog voices, duration control; old unpinned-plan default)**. Save this choice via `prepare_script.py --engine phonon --backend llama-cpp|ptts`. Never mix backend/voice/engine results in one output directory; see README.
      - Requires one-time gated repo acceptance on `https://huggingface.co/gradium/phonon-40m-ar` + `hf auth login`.
    - **Path 2 — Habibi-TTS Architecture (`SWivid/Habibi-TTS`, `Apache 2.0`):**
      - Best when you need **Apache 2.0 model weights**, **100% offline zero-shot voice cloning** (`clartts_calm` baritone, `cv_female_calm`, or your own recorded WAV), or the full multi-take + Faster-Whisper CER + Ear Gate workflow.

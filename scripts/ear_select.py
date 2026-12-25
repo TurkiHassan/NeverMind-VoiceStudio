@@ -100,7 +100,7 @@ def select(project: Path, gate: float) -> None:
     n_pass = sum(e["status"] == "pass" for e in out)
     print(f"ear passed {n_pass}/{len(out)} segments; chosen takes copied to takes/sX.wav")
     if round2:
-        worker = "phonon_worker.py" if report.get("engine") == "phonon-40m-ar" else "colab_worker.py"
+        worker = ("phonon_worker.py --backend " + report.get("backend", "ptts")) if report.get("engine") == "phonon-40m-ar" else "colab_worker.py"
         print(f"ROUND 2 (no pass): run {worker} --only {','.join(round2)} "
               f"--append --seeds {ROUND2_SEEDS}, then tasks + ear + select again.")
     for e in out:

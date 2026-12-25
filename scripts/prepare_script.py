@@ -319,6 +319,8 @@ def main() -> None:
         default=None,
         help="TTS engine path: 'phonon' (local fast, waqf-targeted diacritics) or 'habibi' (default unless a phonon_* voice is chosen)",
     )
+    parser.add_argument("--backend", choices=["ptts", "llama-cpp"], default=None,
+                        help="Phonon only: explicitly pin native ptts or tested llama.cpp in plan.json")
     parser.add_argument("-v", "--voice", default=None, help="Voice ID from voices.json")
     parser.add_argument("--max-words", type=int, default=None, help="Override max words per segment")
     parser.add_argument("--speed", type=float, default=None, help="Override Habibi neural speed or Phonon duration_delta")
@@ -334,7 +336,13 @@ def main() -> None:
 
     voice_id, voice_cfg = load_voice(args.voice, engine=args.engine)
     engine = resolve_engine(args.engine, voice_cfg)
+    if args.backend and engine != "phonon":
+        parser.error("--backend is for Phonon only. Habibi uses colab_worker.py.")
     plan = build_plan(raw, voice_id, voice_cfg, args.max_words, args.speed, engine=engine)
+    if args.backend:
+        if args.backend == "llama-cpp" and (plan["phonon_voice"] != "default" or plan["duration_delta"] != 0):
+            parser.error("Phonon llama-cpp requires phonon_default and duration_delta=0. Use ptts for catalog voices/rate.")
+        plan["backend"] = args.backend
 
     out_path = Path(args.output)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -345,6 +353,9 @@ def main() -> None:
         if engine == "phonon"
         else f"speed={plan['default_speed']}"
     )
+    path_label = "Habibi Studio — colab_worker.py" if engine == "habibi" else (
+        "Phonon Local — phonon_worker.py (" + (plan.get("backend") or "ptts default; llama-cpp optional") + ")")
+    print(f"Engine path: {path_label}")
     print(f"Created plan: {out_path} ({len(plan['segments'])} segments, engine={plan['engine']}, voice={voice_id}, {pace_desc})")
     if not plan["commercial_safe"]:
         print(f"  [NOTICE] Voice '{voice_id}' is marked non-commercial ({voice_cfg['license']}).")
