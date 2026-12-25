@@ -41,6 +41,16 @@ See [references/setup-guide.md](./references/setup-guide.md) for OS-specific ins
 
 Use this path when the user selects **Phonon** (fast local CPU/Metal, non-commercial `CC BY-NC 4.0`).
 
+### Optional tested llama.cpp backend (research only)
+
+For the Arabic question-mark fix, use `scripts/phonon_worker.py --backend llama-cpp`
+with the pinned b13701 runtime and locally converted assets described in the
+repo README. This is an experimental alternative to ptts, not the default.
+Use CPU, `phonon_default`, and duration_delta=0. Use a new project directory
+for each backend. Optional `--whisper-model` gives real local CER/WER;
+without it the scores are unmeasured, never zero by assumption.
+Listen to each take before mastering. Do not upload the gated weights.
+
 ### Phonon Rules
 1. **Waqf-aware targeted diacritics:** Put diacritics on ambiguous/critical words (`نتائجَ`, `مساجدَ`, `أُعْلِنَ`, `القِدَم`, `كلَّ جمعةٍ`, `أداةً يوميةً`). Leave normal words bare (dense full diacritics on every letter can occasionally confuse tanween endings). `prepare_script.py --engine phonon` automatically strips harakat from the final letter before `.` `،` `؟` `!` for natural Arabic waqf.
 2. **Breath-unit paragraphs:** Do NOT chop into 8–15 word fragments — Phonon handles full multi-sentence paragraphs (~45–60 words) smoothly in one shot.

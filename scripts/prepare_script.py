@@ -26,7 +26,8 @@ VOICES_PATH = ROOT / "voices.json"
 DIACRITICS_RE = re.compile(r"[\u064b-\u065f\u0670\u0640]")
 TATWEEL_RE = re.compile(r"\u0640")
 # Strip harakat/tanween/sukun attached to the final Arabic letter immediately before pause punctuation or EOS
-WAQF_DIACRITICS_RE = re.compile(r"([\u0621-\u064A\u0671])[\u064b-\u0652\u0670]+(?=\s*(?:[.،؟!]|$))")
+WAQF_DIACRITICS_RE = re.compile(r"([\u0621-\u064A\u0671])([\u064b-\u0652\u0670]+)(?=\s*(?:[.،؟!]|$))")
+WAQF_TANWEEN_ALIF_RE = re.compile(r"\u064b(?=[اى]\s*(?:[.،؟!]|$))")
 DIGITS_RE = re.compile(r"[0-9\u0660-\u0669]+")
 LATIN_RE = re.compile(r"[A-Za-z]+")
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.؟!])\s+")
@@ -60,7 +61,8 @@ def resolve_engine(engine_arg: str | None, voice_cfg: dict) -> str:
 
 def strip_waqf_diacritics(text: str) -> str:
     """Remove final-letter harakat/tanween directly before pause punctuation or end of text."""
-    return WAQF_DIACRITICS_RE.sub(r"\1", text)
+    text = WAQF_TANWEEN_ALIF_RE.sub("", text)
+    return WAQF_DIACRITICS_RE.sub(lambda match: match[1] + ("\u0651" if "\u0651" in match[2] else ""), text)
 
 
 def clean_text(raw: str, engine: str = "habibi") -> tuple[str, list[str]]:

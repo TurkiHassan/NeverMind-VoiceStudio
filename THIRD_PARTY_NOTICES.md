@@ -33,3 +33,5 @@
 3. **`references/habibi_msa.wav` + `.txt` (`habibi_broadcast`)**
    - Source: Reference sample from `SWivid/Habibi-TTS`
    - License: Distributed with upstream `SWivid/Habibi-TTS` (Apache 2.0 repository). Note: Marked `commercial_safe: false` in `voices.json` as an additional precaution.
+
+- Optional **llama.cpp** runtime: https://github.com/ggml-org/llama.cpp (MIT), pinned experimental build b13701. Converted Gradium Arabic weights/voices remain CC BY-NC 4.0 and gated. Neither weights nor runtime bundled.

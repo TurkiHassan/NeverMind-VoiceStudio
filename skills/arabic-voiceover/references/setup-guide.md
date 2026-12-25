@@ -188,3 +188,7 @@ Run `scripts/colab_worker.py` with `--no-archive` (and optionally `--device mps`
 3. Save the **exact raw undiacritized MSA transcript** of what was spoken into `references/my_voice.txt`.
 4. Add a new entry in `voices.json` pointing to `references/my_voice.wav` and `references/my_voice.txt` (`neural_speed: 0.88`, `sentence_pause_ms: 680`, `clause_pause_ms: 320`, `max_words: 15`).
 5. Run a 2-sentence test script and audit by ear before using it on full projects.
+
+### Optional llama.cpp Arabic sentence splitting
+
+Use the pinned b13701 experimental backend documented in the repository README. Keep local binaries and converted gated model assets under the ignored `.local/phonon-llama-b13701/` folder. No new global tool installation or implicit model download. Use the default voice, CPU, duration_delta=0; keep ptts as fallback.

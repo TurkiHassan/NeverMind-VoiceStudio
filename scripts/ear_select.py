@@ -34,6 +34,17 @@ def take_id(seg: dict, seed: int) -> str:
     return f"{seg['id']}_{h}__s{seed}"
 
 
+def qualifies(candidate: dict, engine: str, gate: float) -> bool:
+    # Only Phonon permits an explicitly unmeasured candidate to reach human/AI ear review.
+    if candidate.get("cer") is None:
+        return engine == "phonon-40m-ar" and candidate.get("asr_status") == "not_measured"
+    return candidate["cer"] <= gate
+
+
+def cer_rank(candidate: dict) -> float:
+    return candidate["cer"] if candidate.get("cer") is not None else float("inf")
+
+
 def tasks(project: Path, gate: float) -> None:
     report = load(project / "report.json")
     missing = [s["id"] for s in report["segments"] if not s.get("gold")]
@@ -45,7 +56,7 @@ def tasks(project: Path, gate: float) -> None:
     prior = load(labels) if labels.exists() else {}  # later rounds: only new takes go to the ear
     lines = ["segment\ttake_id\tpath\tgold\taccept"]
     for seg in report["segments"]:
-        cands = sorted((c for c in seg["candidates"] if c["cer"] <= gate), key=lambda c: (c["cer"], c["seed"]))
+        cands = sorted((c for c in seg["candidates"] if qualifies(c, report.get("engine", ""), gate)), key=lambda c: (cer_rank(c), c["seed"]))
         if any(prior.get(take_id(seg, c["seed"]), {}).get("verdict") == "pass" for c in cands):
             continue  # segment already has an ear-passed take
         for c in cands:
@@ -65,7 +76,7 @@ def select(project: Path, gate: float) -> None:
         sid = seg["id"]
         cands = seg["candidates"]
         judged = [c for c in cands if take_id(seg, c["seed"]) in ear]
-        passing = [c for c in judged if c["cer"] <= gate and ear[take_id(seg, c["seed"])].get("verdict") == "pass"]
+        passing = [c for c in judged if qualifies(c, report.get("engine", ""), gate) and ear[take_id(seg, c["seed"])].get("verdict") == "pass"]
         errs = collections.Counter()
         for c in judged:
             for e in ear[take_id(seg, c["seed"])].get("errors", []):
@@ -73,7 +84,7 @@ def select(project: Path, gate: float) -> None:
         entry = {"id": sid, "text": seg["text"], "n_takes": len(cands), "n_judged": len(judged),
                  "n_pass": len(passing), "top_errors": errs.most_common(3)}
         if passing:
-            best = min(passing, key=lambda c: (len(ear[take_id(seg, c["seed"])].get("unclear", [])), c["cer"], c["seed"]))
+            best = min(passing, key=lambda c: (len(ear[take_id(seg, c["seed"])].get("unclear", [])), cer_rank(c), c["seed"]))
             shutil.copy(project / best["file"], project / "takes" / f"{sid}.wav")
             entry.update(status="pass", chosen_seed=best["seed"])
         elif len(cands) < MAX_TAKES:
@@ -89,7 +100,8 @@ def select(project: Path, gate: float) -> None:
     n_pass = sum(e["status"] == "pass" for e in out)
     print(f"ear passed {n_pass}/{len(out)} segments; chosen takes copied to takes/sX.wav")
     if round2:
-        print(f"ROUND 2 (no pass in {MAX_TAKES // 2} takes): run colab_worker.py --only {','.join(round2)} "
+        worker = "phonon_worker.py" if report.get("engine") == "phonon-40m-ar" else "colab_worker.py"
+        print(f"ROUND 2 (no pass): run {worker} --only {','.join(round2)} "
               f"--append --seeds {ROUND2_SEEDS}, then tasks + ear + select again.")
     for e in out:
         if e["status"] == "reword":

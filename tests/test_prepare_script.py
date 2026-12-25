@@ -10,6 +10,16 @@ class TestPrepareScriptDualEngine(unittest.TestCase):
         self.assertEqual(ps.strip_waqf_diacritics("وحسنِ التَّوْجِيهِ."), "وحسنِ التَّوْجِيه.")
         self.assertEqual(ps.strip_waqf_diacritics("في كل مشروعٍ"), "في كل مشروع")
 
+    def test_strip_waqf_preserves_shadda_and_handles_tanween_before_alef(self):
+        # Important #1: preserve consonant shadda on final geminated letter in both Unicode orders
+        self.assertEqual(ps.strip_waqf_diacritics("الإبداعُ البشري\u0651\u064f."), "الإبداعُ البشري\u0651.")
+        self.assertEqual(ps.strip_waqf_diacritics("الإبداعُ البشري\u064f\u0651."), "الإبداعُ البشري\u0651.")
+        self.assertEqual(ps.strip_waqf_diacritics("أمرٌ مُهِم\u0651\u064c."), "أمرٌ مُهِم\u0651.")
+        # Important #2: drop accusative tanween before silent final alef / alef maqsura at waqf, keep mid-sentence
+        self.assertEqual(ps.strip_waqf_diacritics("تفتح له أبوابًا."), "تفتح له أبوابا.")
+        self.assertEqual(ps.strip_waqf_diacritics("كان فتًى."), "كان فتى.")
+        self.assertEqual(ps.strip_waqf_diacritics("تفتح له أبوابًا جديدةً."), "تفتح له أبوابًا جديدة.")
+
     def test_phonon_plan_keeps_targeted_diacritics_and_breath_units(self):
         vid, vcfg = ps.load_voice("phonon_default")
         raw = "الذكاء الاصطناعي لم يعد فكرةً بعيدةً في كتب الخيال، بل أصبح أداةً يوميةً. ونصل إلى نتائجَ استثنائيةٍ."

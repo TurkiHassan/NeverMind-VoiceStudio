@@ -92,3 +92,54 @@ python3 scripts/prepare_script.py --engine habibi projects/demo/script.txt -o pr
 
 لطلب ترخيص تجاري أو الاستفسار، تواصل مباشرة مع المؤلف عبر X:
 👉 **https://x.com/nevermind_turki**
+
+## Experimental Phonon llama.cpp backend (Arabic sentence splitting)
+
+The original `ptts` engine remains available and remains the default. This optional
+research backend uses **llama.cpp b13701 (8d72c26b8)**, the exact build that merged
+[Arabic question-mark sentence splitting](https://github.com/ggml-org/llama.cpp/pull/35380)
+on 24 December 2026. It is intentionally pinned rather than silently updating.
+On a MacBook Air M1 CPU, a single controlled 59-word test with identical
+FP32-converted model assets and seed 42 removed the oversized 119-token chunk
+warning (50-token target); audio length 28.48 → 29.20 s, core processing 4.28 → 3.70 s.
+Whisper base CER (letters, excluding spaces after normalization) 3.05% → 2.71%;
+WER 15.25% → 16.95%. Listener preferred the revised sample. This is one
+exploratory comparison, **not** proof of general pronunciation superiority.
+
+### Local setup (no weights or runtime binaries tracked)
+Use the official [b13701 release](https://github.com/ggml-org/llama.cpp/releases/tag/b13701).
+After independently accepting the conditions of [gradium/phonon-40m-ar](https://huggingface.co/gradium/phonon-40m-ar),
+locate its authorized local Hugging Face snapshot containing model.safetensors,
+config.json, tokenizer files and default-voice.safetensors. From the **b13701**
+source checkout and an isolated Python environment, use the converter:
+```sh
+python convert_hf_to_gguf.py /path/to/authorized/phonon-snapshot --outtype f32 --outfile phonon-ar.gguf
+python convert_hf_to_gguf.py /path/to/authorized/phonon-snapshot --mmproj --outtype f32 --outfile mmproj-phonon-ar.gguf
+```
+Place the entire extracted runtime (including its libraries) under the ignored
+`.local/phonon-llama-b13701/bin/` directory; place the two converted files next to
+`bin/`. Alternatively pass `--llama-bin`, `--llama-model`, `--llama-mmproj` explicitly.
+The converted backbone and mmproj are ~193 MB total (not the 74.6 MB native Q8 file).
+No gated weights or audio output are included in this repository. Runtime uses
+MIT, model/voice weights CC BY-NC 4.0; research/personal use only.
+
+```sh
+python3 scripts/prepare_script.py --engine phonon /path/to/script.txt -o projects/phonon-llama/plan.json --voice phonon_default
+python3 scripts/phonon_worker.py --backend llama-cpp --plan projects/phonon-llama/plan.json --out-dir projects/phonon-llama --seeds 42
+```
+
+The tested path uses CPU, default bundled voice, and duration_delta=0 only. It
+rejects oversize-chunk warnings rather than silently accepting skipped words.
+Use ptts for catalog voices and duration controls. Never mix backend/voice outputs
+in one project directory. Spell numbers in words; this llama.cpp path does not
+perform the native runtime's numeric text normalization. Use
+`--whisper-model /path/to/ggml-base.bin` (or another multilingual whisper.cpp
+model, with `whisper-cli` and FFmpeg available) for actual local CER/WER.
+Without ASR, scores are null, and Ear Gate explicitly routes Phonon candidates
+for listening; unmeasured is not zero error. Habibi's CER requirement is unchanged.
+Only master after human or AI listening approves the samples.
+
+Future validation: ten fixed Arabic prompts with questions, punctuation, numbers
+spelled out, and i'rab; compare Habibi, ptts, and pinned llama.cpp blind, track
+pronunciation, pauses, CER/WER, processing speed and clipping. Do not promote the
+experimental engine to default until that comparison passes.

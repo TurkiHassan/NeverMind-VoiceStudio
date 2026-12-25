@@ -39,3 +39,6 @@ references/asc_msa_1.wav
 references/asc_msa_1.txt
 references/cv_female_msa_3.wav
 references/cv_female_msa_3.txt
+
+# Locally provisioned runtimes and gated model weights (never commit)
+.local/

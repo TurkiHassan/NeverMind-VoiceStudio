@@ -13,6 +13,9 @@ on Hugging Face (`https://huggingface.co/gradium/phonon-40m-ar`) + `hf auth logi
 from __future__ import annotations
 
 import argparse
+import re
+import subprocess
+import tempfile
 import array
 import json
 import os
@@ -25,6 +28,99 @@ from typing import Callable
 
 MODEL_ID = "gradium/phonon-40m-ar"
 VOICES_REPO = "gradium/phonon-voices"
+LLAMA_BUILD = "13701"
+LLAMA_COMMIT = "8d72c26b8"
+ROOT = Path(__file__).resolve().parent.parent
+LOCAL_LLAMA = ROOT / ".local" / "phonon-llama-b13701"
+
+
+def resolve_device_quant(device: str, quant: str | None) -> tuple[str, str]:
+    quant = quant or ("f32" if device == "metal" else "q8_0")
+    if device == "metal" and quant != "f32":
+        raise SystemExit("Metal Phonon requires f32; use --quant f32 or --device cpu.")
+    return device, quant
+
+
+class LlamaPhonon:
+    """Explicitly pinned tested llama.cpp backend; only locally provided assets."""
+    sample_rate = 24000
+
+    def __init__(self, binary: Path, model: Path, mmproj: Path, threads: int = 4):
+        self.binary, self.model, self.mmproj = map(Path.resolve, (binary, model, mmproj))
+        for path in (self.binary, self.model, self.mmproj):
+            if not path.is_file():
+                raise SystemExit(f"Missing local Phonon llama.cpp asset: {path}. See README.")
+        self.threads = threads
+        result = subprocess.run([str(self.binary), "--version"], check=True, capture_output=True,
+                                text=True, timeout=20)
+        version = result.stdout + result.stderr
+        if f"build {LLAMA_BUILD}" not in version or LLAMA_COMMIT not in version:
+            raise SystemExit(f"Expected tested llama.cpp build {LLAMA_BUILD} ({LLAMA_COMMIT}).")
+        self.duration_delta = 0.0
+
+    def set_conditions(self, conditions):
+        self.duration_delta = float(conditions.get("duration_delta", 0))
+        if self.duration_delta != 0:
+            raise SystemExit("Tested llama.cpp backend supports duration_delta=0 only; use --backend ptts for rate control.")
+
+    def synth(self, text, *, voice=None, seed=None):
+        if voice not in (None, "default"):
+            raise SystemExit("Tested llama.cpp bundle includes only the default voice; use --backend ptts for catalog voices.")
+        with tempfile.TemporaryDirectory(prefix="phonon_llama_") as td:
+            wav = Path(td) / "take.wav"
+            command = [str(self.binary), "-m", str(self.model), "-mm", str(self.mmproj),
+                       "--tts-voice", "default", "--tts-lang", "ar", "-p", text,
+                       "-o", str(wav), "-s", str(seed), "-t", str(self.threads),
+                       "-ngl", "0", "-n", "2000"]
+            result = subprocess.run(command, check=True, capture_output=True, text=True, timeout=180)
+            log = result.stdout + result.stderr
+            if "exceeds the 50 token budget" in log:
+                raise ValueError("Phonon segment exceeds the internal 50-token limit. Split at a natural pause and retry.")
+            with wave.open(str(wav), "rb") as f:
+                if (f.getnchannels(), f.getsampwidth(), f.getframerate()) != (1, 2, self.sample_rate):
+                    raise ValueError("Unexpected Phonon WAV format.")
+                samples = array.array("h")
+                samples.frombytes(f.readframes(f.getnframes()))
+            if sys.byteorder != "little":
+                samples.byteswap()
+            if not samples or max(abs(x) for x in samples) == 0:
+                raise ValueError("Phonon returned empty or silent audio.")
+            return [x / 32768.0 for x in samples]
+
+
+def normalized_arabic(text: str) -> str:
+    text = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", text)
+    text = text.translate(str.maketrans("أإآٱىة", "اااايه"))
+    return " ".join(re.sub(r"[^\u0621-\u064a\s]", " ", text).split())
+
+
+def edit_distance(a, b):
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        nxt = [i]
+        for j, y in enumerate(b, 1):
+            nxt.append(min(nxt[-1] + 1, row[j] + 1, row[j-1] + (x != y)))
+        row = nxt
+    return row[-1]
+
+
+def local_asr_score(wav: Path, text: str, model: Path) -> dict:
+    """Optional local Whisper measurement; never send audio remotely."""
+    with tempfile.TemporaryDirectory(prefix="phonon_asr_") as td:
+        audio = Path(td) / "audio.wav"
+        output = Path(td) / "asr"
+        subprocess.run(["ffmpeg", "-v", "error", "-i", str(wav), "-ar", "16000", "-ac", "1",
+                        "-c:a", "pcm_s16le", str(audio)], check=True, timeout=60)
+        subprocess.run(["whisper-cli", "-m", str(model), "-f", str(audio), "-l", "ar", "-t", "4",
+                        "-otxt", "-of", str(output), "-nt"], check=True, capture_output=True, timeout=180)
+        transcript = output.with_suffix(".txt").read_text(encoding="utf-8").strip()
+    ref, hyp = normalized_arabic(text), normalized_arabic(transcript)
+    return {"cer": round(edit_distance(ref, hyp) / max(1, len(ref)), 4),
+            "wer": round(edit_distance(ref.split(), hyp.split()) / max(1, len(ref.split())), 4),
+            "transcript": transcript, "asr_status": "measured"}
+
+
+
 
 
 def format_hf_auth_error(exc: Exception) -> str:
@@ -129,6 +225,8 @@ def run_synthesis(
     append: bool,
     voice_override: str | None,
     duration_delta_override: float | None,
+    scorer=None,
+    backend: str = "ptts",
 ) -> dict:
     takes_dir = out_dir / "takes"
     cand_dir = takes_dir / "cand"
@@ -136,6 +234,7 @@ def run_synthesis(
 
     report_path = out_dir / "report.json"
     prior_by_id: dict[str, dict] = {}
+    prior = {}
     if report_path.exists():
         try:
             prior = json.loads(report_path.read_text(encoding="utf-8"))
@@ -156,17 +255,27 @@ def run_synthesis(
             file=sys.stderr,
         )
 
+    if not seeds:
+        raise ValueError("At least one seed is required.")
+    if prior and prior.get("backend", "ptts") != backend:
+        raise ValueError("Cannot mix takes generated with a different backend. Use a new output directory.")
+    if prior and prior.get("phonon_voice", "default") != voice_name:
+        raise ValueError("Cannot mix takes generated with a different voice. Use a new output directory.")
     tts = tts_factory()
     sample_rate = int(getattr(tts, "sample_rate", 24000))
     report_segments: list[dict] = []
 
     for seg in plan["segments"]:
         sid = seg["id"]
+        if not re.fullmatch(r"s[1-9][0-9]*", sid):
+            raise ValueError(f"Invalid segment id: {sid}")
         if only_ids is not None and sid not in only_ids:
             if sid in prior_by_id:
                 kept = dict(prior_by_id[sid])
-                kept["gold"] = seg.get("gold", kept.get("gold", ""))
-                kept["accept"] = seg.get("accept", kept.get("accept", []))
+                if kept.get("text") != seg["text"]:
+                    raise ValueError(f"Segment {sid} changed; include it in --only to regenerate.")
+                kept["gold"] = seg.get("gold") or kept.get("gold", "")
+                kept["accept"] = seg.get("accept") or kept.get("accept", [])
                 report_segments.append(kept)
             continue
 
@@ -179,8 +288,15 @@ def run_synthesis(
             tts.set_conditions({"duration_delta": seg_delta})
 
         candidates: list[dict] = []
-        if append and sid in prior_by_id:
-            candidates.extend(prior_by_id[sid].get("candidates", []))
+        previous = prior_by_id.get(sid, {})
+        same_text = previous.get("text") == seg["text"]
+        if append and same_text:
+            for old in previous.get("candidates", []):
+                if (out_dir / old["file"]).is_file():
+                    candidate = dict(old)
+                    if not candidate.get("asr_status"):
+                        candidate.update(cer=None, wer=None, asr_status="not_measured")
+                    candidates.append(candidate)
         existing_seeds = {c["seed"] for c in candidates}
 
         for seed in seeds:
@@ -192,11 +308,12 @@ def run_synthesis(
             cand_rel = Path("takes") / "cand" / f"{sid}__s{seed}.wav"
             dur_s = write_wav_pcm16(out_dir / cand_rel, pcm, sample_rate)
             rtf = round(dur_s / compute_s, 2)
+            quality = scorer(out_dir / cand_rel, seg["text"]) if scorer else {"cer": None, "wer": None, "asr_status": "not_measured"}
             candidates.append(
                 {
                     "seed": seed,
                     "file": cand_rel.as_posix(),
-                    "cer": 0.0,
+                    **quality,
                     "duration_s": round(dur_s, 3),
                     "compute_s": round(compute_s, 3),
                     "rtf_x": rtf,
@@ -204,15 +321,17 @@ def run_synthesis(
             )
             print(f"  {sid} seed={seed}: {dur_s:.2f}s audio in {compute_s:.2f}s ({rtf:.1f}x RT)")
 
-        chosen = candidates[0]
-        shutil.copy2(out_dir / chosen["file"], takes_dir / f"{sid}.wav")
+        chosen = next((c for c in candidates if c["seed"] == previous.get("chosen_seed")), candidates[0])
+        take = takes_dir / f"{sid}.wav"
+        if not (append and same_text and take.is_file()):
+            shutil.copy2(out_dir / chosen["file"], take)
 
         report_segments.append(
             {
                 "id": sid,
                 "text": seg["text"],
-                "gold": seg.get("gold", ""),
-                "accept": seg.get("accept", []),
+                "gold": seg.get("gold") or (previous.get("gold", "") if same_text else ""),
+                "accept": seg.get("accept") or (previous.get("accept", []) if same_text else []),
                 "chosen_seed": chosen["seed"],
                 "candidates": candidates,
             }
@@ -220,6 +339,9 @@ def run_synthesis(
 
     report = {
         "engine": "phonon-40m-ar",
+        "backend": backend,
+        "commercial_safe": False,
+        "asr_status": "mixed_or_measured" if scorer else "not_measured",
         "model_id": plan.get("model_id", MODEL_ID),
         "voice_id": plan.get("voice_id"),
         "phonon_voice": voice_name,
@@ -242,8 +364,14 @@ def main() -> None:
     parser.add_argument("--plan", required=True, type=Path, help="Path to plan.json (generated with --engine phonon)")
     parser.add_argument("--out-dir", required=True, type=Path, help="Project output directory (writes takes/ and report.json)")
     parser.add_argument("--voice", default=None, help="Override Phonon voice ('default', Bilal, Zainab, or .safetensors path)")
-    parser.add_argument("--quant", default="q8_0", choices=["q8_0", "f32", "q4k"], help="Model quantization (default: q8_0, 74.6 MB)")
+    parser.add_argument("--quant", default=None, choices=["q8_0", "f32", "q4k"], help="ptts quantization (CPU default q8_0, Metal default f32)")
     parser.add_argument("--device", default="cpu", choices=["cpu", "metal"], help="Inference backend (default: cpu)")
+    parser.add_argument("--backend", choices=["ptts", "llama-cpp"], default="ptts",
+                        help="ptts (existing path) or tested local llama.cpp b13701")
+    parser.add_argument("--llama-bin", type=Path, default=LOCAL_LLAMA / "bin" / ("llama-tts.exe" if os.name == "nt" else "llama-tts"))
+    parser.add_argument("--llama-model", type=Path, default=LOCAL_LLAMA / "phonon-ar.gguf")
+    parser.add_argument("--llama-mmproj", type=Path, default=LOCAL_LLAMA / "mmproj-phonon-ar.gguf")
+    parser.add_argument("--whisper-model", type=Path, help="Optional local whisper.cpp multilingual model for real CER/WER")
     parser.add_argument("--seeds", default="101", help="Comma-separated seeds (default: 101)")
     parser.add_argument("--duration-delta", type=float, default=None, help="Optional speaking rate offset (keep within ±0.12)")
     parser.add_argument("--only", default=None, help="Comma-separated segment IDs to (re)generate (e.g. s2,s4)")
@@ -252,9 +380,8 @@ def main() -> None:
 
     plan = json.loads(args.plan.read_text(encoding="utf-8"))
     if plan.get("engine") != "phonon-40m-ar":
-        print(
-            f"[WARN] plan.json has engine='{plan.get('engine')}'. Recommended: prepare_script.py --engine phonon.",
-            file=sys.stderr,
+        raise SystemExit(
+            f"plan.json has engine='{plan.get('engine')}'. Use prepare_script.py --engine phonon."
         )
 
     seeds = [int(s.strip()) for s in args.seeds.split(",") if s.strip()]
@@ -262,16 +389,28 @@ def main() -> None:
     voice_name = args.voice or plan.get("phonon_voice") or "default"
     model_id = plan.get("model_id", MODEL_ID)
 
-    print(f"Phonon local synthesis: model={model_id} voice={voice_name} quant={args.quant} device={args.device} seeds={seeds}")
+    if args.backend == "llama-cpp":
+        if args.device != "cpu" or args.quant not in (None, "f32"):
+            raise SystemExit("Tested llama.cpp path uses CPU/f32 assets only.")
+        factory = lambda: LlamaPhonon(args.llama_bin, args.llama_model, args.llama_mmproj)
+    else:
+        args.device, args.quant = resolve_device_quant(args.device, args.quant)
+        factory = lambda: build_tts_engine(model_id, args.device, args.quant, voice_name)
+    if args.whisper_model and not args.whisper_model.is_file():
+        raise SystemExit("Local Whisper model not found.")
+    scorer = (lambda wav, text: local_asr_score(wav, text, args.whisper_model)) if args.whisper_model else None
+    print(f"Phonon local synthesis: backend={args.backend} model={model_id} voice={voice_name} seeds={seeds}")
     report = run_synthesis(
         plan=plan,
         out_dir=args.out_dir,
-        tts_factory=lambda: build_tts_engine(model_id, args.device, args.quant, voice_name),
+        tts_factory=factory,
         seeds=seeds,
         only_ids=only_ids,
         append=args.append,
         voice_override=args.voice,
         duration_delta_override=args.duration_delta,
+        scorer=scorer,
+        backend=args.backend,
     )
     print(f"Done ({len(report['segments'])} segments) -> {args.out_dir / 'takes'} & {args.out_dir / 'report.json'}")
 
